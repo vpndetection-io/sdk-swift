@@ -32,7 +32,7 @@ enum Tier: String, CaseIterable, Sendable {
     /// answers the same fields, so a higher paid tier only keeps what the one
     /// under it serves. The free rung's key is on the free plan: its answer has
     /// every field while its organization's lookups of the UTC day last and the
-    /// basics after, `trialExpired` saying which, so it promises nothing and is
+    /// basics after, which its lookup raises, so it promises nothing and is
     /// never the rung a later one is compared against.
     var widens: Bool {
         switch self {

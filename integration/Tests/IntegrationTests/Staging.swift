@@ -35,7 +35,11 @@ actor Answers {
 
 struct Fixture: Sendable {
     let tier: Tier
+    /// The answer: what the call returned, or the one its `quotaExceeded` carried
+    /// when the key's organization is past its allowance (`raised` is then set).
     let result: LookupResult
+    /// The error a capped answer raised, if it did.
+    let raised: VPNDetectionError?
     /// Whether the key was on the wire. Without it the rung is indistinguishable
     /// from an unauthenticated one and every comparison against it is vacuous.
     let carriedKey: Bool
@@ -44,10 +48,23 @@ struct Fixture: Sendable {
 private func lookupOnce(_ tier: Tier) async throws -> Fixture {
     let transport = RecordingTransport(key: tier.key)
     let client = clientFor(tier, transport: transport)
-    let result = try await client.lookup(probe)
+    let result: LookupResult
+    var raised: VPNDetectionError?
+    do {
+        result = try await client.lookup(probe)
+    } catch let error as VPNDetectionError {
+        // A key past its allowance raises with the basics as the error's result;
+        // anything else is a failure of the run.
+        guard error.kind == .quotaExceeded, error.status == 200, let carried = error.result else {
+            throw error
+        }
+        result = carried
+        raised = error
+    }
     return Fixture(
         tier: tier,
         result: result,
+        raised: raised,
         carriedKey: await transport.facts.contains { $0.carriedKey },
     )
 }
@@ -138,10 +155,8 @@ extension LookupResult {
     /// member is a field the plan did not include, and a served `false` is
     /// still a member that is there.
     var servedFields: Set<String> {
-        // `is_vpn` is a plain `Bool` that reads `false` where the answer leaves it
-        // out, which only a free key's basics do, `trialExpired` true.
         var fields: Set<String> = ["ip"]
-        if trialExpired != true {
+        if isVpn != nil {
             fields.insert("is_vpn")
         }
         for (name, flag) in servedFlags where flag != nil {
@@ -221,7 +236,7 @@ func assertShape(_ result: LookupResult) {
     assertProxy("mobproxy", result.mobproxy, flag: result.isMobproxy)
 }
 
-private func assertVpn(_ detail: VpnDetail?, flag: Bool) {
+private func assertVpn(_ detail: VpnDetail?, flag: Bool?) {
     guard let detail else {
         return
     }

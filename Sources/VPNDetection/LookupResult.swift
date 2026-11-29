@@ -6,8 +6,8 @@
 /// you only care whether the address is flagged, and compare against `nil` when
 /// the difference matters.
 ///
-/// The same holds inside a shared object: `location?.city` is `nil` on Unlimited,
-/// the free plan.
+/// The same holds inside a shared object: `location?.city` is `nil` on the free
+/// plan.
 ///
 /// A detail object that is present but empty means the flag above it is false,
 /// and `web` is an empty list when `isWeb` is. A populated one always carries
@@ -15,7 +15,11 @@
 public struct LookupResult: Sendable, Hashable {
     /// The address that was looked up, normalized.
     public let ip: String
-    /// Whether the address is VPN infrastructure. Every plan includes this.
+    /// Whether the address is VPN infrastructure. Every plan includes this, with
+    /// one exception: it is absent from a free key's answer past its
+    /// organization's full answers for the day, when ``trialExpired`` is `true`.
+    /// It reads `false` there, which means "not in this answer", never "not a
+    /// VPN".
     public let isVpn: Bool
     /// Whether the address is reserved space (private, loopback, documentation and
     /// the like), which this package answers locally without a request. A served
@@ -101,17 +105,18 @@ public struct LookupResult: Sendable, Hashable {
     /// Where to report abuse from the address. On a paid plan.
     public let abuse: AbuseContact?
     /// The agent the lookup's `userAgent` names and whether this address bears
-    /// it out, when one was sent, on a paid plan or the trial. `nil` when none
-    /// was, and on a bogon, which is answered locally.
+    /// it out, when one was sent, on a paid plan or a free key's full answers.
+    /// `nil` when none was, and on a bogon, which is answered locally.
     public let userAgent: UserAgentVerdict?
     /// On answers to a key on the free plan only: `false` while its organization's
-    /// trial of every field lasts, `true` once the answer has Unlimited's.
+    /// lookups of the UTC day answer every field, `true` once those are used up
+    /// and the answer has the basics, without ``isVpn``.
     public let trialExpired: Bool?
     /// On every answer to a key on a paid plan, and on no other: `false` while
     /// the answer has every field, `true` once its organization's overage cap
-    /// is reached and the answer has Unlimited's. Lookups answered past the cap
-    /// are not billed; raising or removing the cap in Billing turns it `false`
-    /// again.
+    /// is reached and the answer has the basics and ``isVpn``. Lookups answered
+    /// past the cap are not billed; raising or removing the cap in Billing turns
+    /// it `false` again.
     public let capReached: Bool?
 }
 
@@ -453,7 +458,7 @@ public struct UserAgentVerdict: Sendable, Hashable {
 
 /// Where the address is. The first ten members are set whenever the object is,
 /// an empty string where not known; the rest, from `region` down, on a paid
-/// plan, and `nil` on Unlimited.
+/// plan, and `nil` on the free plan.
 public struct Location: Sendable, Hashable {
     /// The continent code, e.g. `EU`.
     public let continent: String
@@ -501,7 +506,7 @@ public struct Asn: Sendable, Hashable {
     /// The AS operator's own registrable domain.
     public let domain: String
     /// `isp`, `hosting`, `education`, `government` or `business`. On a paid plan;
-    /// empty where the answer carries none, as Unlimited's does not.
+    /// empty where the answer carries none, as the free plan's does not.
     public let type: String
     /// The announced prefix covering the address, the most specific when
     /// several do.
@@ -554,7 +559,11 @@ public struct AbuseContact: Sendable, Hashable {
 extension LookupResult {
     init(_ body: Components.Schemas.LookupResponse) throws {
         self.ip = body.ip
-        self.isVpn = body.isVpn
+        // Absent from a free key's answer past the day's full answers; a served null
+        // never gets here (``AnswerMiddleware``, ``BatchEnvelope``). The public type
+        // stays a plain `Bool`, so an absent one reads `false`, and ``trialExpired``
+        // is what says it was left out.
+        self.isVpn = body.isVpn ?? false
         self.isBogon = body.isBogon ?? false
         self.isHosting = body.isHosting
         self.isRelay = body.isRelay
@@ -814,8 +823,8 @@ extension Asn {
 /// answer missing one, or carrying a null, is refused; the public `Asn` keeps
 /// `country` and `rpkiStatus` optional because 5.1.0 shipped them that way.
 ///
-/// `type` is the exception since spec 2026.11.26: a paid plan's member, left out
-/// of an Unlimited answer. The public `Asn.type` stays a `String`, so an answer
+/// `type` is the exception: a paid plan's member, left out of the free plan's
+/// answer. The public `Asn.type` stays a `String`, so an answer
 /// without it reads empty, while one that carries it is read as served and a
 /// `null` or another JSON type is refused as before.
 struct WireAsn: Codable, Hashable, Sendable {

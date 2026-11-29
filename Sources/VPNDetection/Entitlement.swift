@@ -30,7 +30,7 @@ public struct Entitlement: Sendable, Hashable {
         /// renamed or reused: `free` for the free plan, or a paid plan's key,
         /// e.g. `data_4`. Compare against it, and show `name`.
         public let key: String
-        /// The plan's name, as the site and console show it: `Unlimited` for
+        /// The plan's name, as the site and console show it: `Free` for
         /// the free plan. Show this rather than a name built from `key`: a
         /// plan's name can change, and its key never does.
         public let name: String
@@ -66,7 +66,7 @@ public struct Entitlement: Sendable, Hashable {
         /// What the plan includes. Zero on a plan that includes none.
         public let quota: Int64
         /// Where full answers stop: past it, a paid key is answered with
-        /// Unlimited's fields and `capReached` true, uncharged, until the window
+        /// the basics, `isVpn` and `capReached` true, uncharged, until the window
         /// ends or the cap is raised. `nil` means NEVER, which is the normal
         /// state of an uncapped paid plan and is not the same as zero. Above
         /// the quota and below this, requests are served and billed as overage.

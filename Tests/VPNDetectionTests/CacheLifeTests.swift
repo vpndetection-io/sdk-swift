@@ -3,8 +3,8 @@ import Testing
 
 @testable import VPNDetection
 
-/// A spent trial's or a reached cap's answer can change as soon as the
-/// organization's trial, plan or cap does, so it is cached for a minute at most
+/// A free key's basics or a reached cap's answer can change as soon as the
+/// organization's day, plan or cap does, so it is cached for a minute at most
 /// rather than the client's TTL.
 @Suite("Cache life")
 struct CacheLifeTests {

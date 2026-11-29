@@ -188,6 +188,62 @@ struct ErrorMiddleware: ClientMiddleware {
     }
 }
 
+/// Refuses a lookup answer whose `is_vpn` is a served null.
+///
+/// `is_vpn` is optional in the spec, since a free key's answer past its
+/// organization's full answers for the day leaves it out, and the generated
+/// reader takes a null for an optional member as an absent one. A null is a
+/// member present and wrong, as a number or a string is, so it fails here as
+/// they do in the reader: a retried server error carrying the status. Only the
+/// two single lookups pass through; a batch's entries are read in
+/// ``BatchEnvelope``, and the answer reaches the generated reader whole.
+struct AnswerMiddleware: ClientMiddleware {
+    func intercept(
+        _ request: HTTPRequest,
+        body: HTTPBody?,
+        baseURL: URL,
+        operationID: String,
+        next: (HTTPRequest, HTTPBody?, URL) async throws -> (HTTPResponse, HTTPBody?),
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        let (response, responseBody) = try await next(request, body, baseURL)
+        guard operationID == "lookupIp" || operationID == "lookupMyIp",
+            (200..<300).contains(response.status.code), let responseBody
+        else {
+            return (response, responseBody)
+        }
+        let bytes: ArraySlice<UInt8>
+        do {
+            bytes = try await ArraySlice(collecting: responseBody, upTo: .max)
+        } catch {
+            // What the generated reader makes of a body that dies part way.
+            try Task.checkCancellation()
+            throw VPNDetectionError(
+                kind: .serverError, message: "the response was not the answer this call returns",
+                status: Int(response.status.code),
+            )
+        }
+        if let probe = try? JSONDecoder().decode(IsVpnProbe.self, from: Data(bytes)), probe.isNull {
+            throw VPNDetectionError.unreadable("is_vpn is null")
+        }
+        return (response, HTTPBody(Array(bytes)))
+    }
+}
+
+/// Whether an answer carries `is_vpn` as a null, which is neither a boolean nor
+/// the member left out.
+struct IsVpnProbe: Decodable {
+    let isNull: Bool
+
+    private enum Keys: String, CodingKey {
+        case isVpn = "is_vpn"
+    }
+
+    init(from decoder: any Decoder) throws {
+        let members = try decoder.container(keyedBy: Keys.self)
+        isNull = try members.contains(.isVpn) && members.decodeNil(forKey: .isVpn)
+    }
+}
+
 /// The `Location` a download redirect carried, exactly as served.
 ///
 /// The generated client reads that header as a URI component and percent-decodes

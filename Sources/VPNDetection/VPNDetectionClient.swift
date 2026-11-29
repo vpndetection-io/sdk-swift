@@ -53,6 +53,7 @@ public struct VPNDetectionClient: Sendable {
             middlewares.append(AuthMiddleware(apiKey: apiKey))
         }
         middlewares.append(ErrorMiddleware())
+        middlewares.append(AnswerMiddleware())
 
         // Resolved once, because the download path calls object storage straight
         // through the transport rather than through the generated client and has
@@ -247,7 +248,7 @@ public struct VPNDetectionClient: Sendable {
     ///
     /// Usage counts against the ALLOWANCE WINDOW - on a paid plan the
     /// anniversary of the subscription, not the calendar month and not the
-    /// billing period, and on the free plan the trial - and it is the same
+    /// billing period, and on the free plan the UTC day - and it is the same
     /// number a lookup is gated on. It can lag by a few seconds, because
     /// requests are counted in memory and flushed in aggregate.
     ///
@@ -518,7 +519,7 @@ public struct VPNDetectionClient: Sendable {
                     continue
                 }
                 do {
-                    answers[ip] = .success(try LookupResult(served))
+                    answers[ip] = .success(try LookupResult(served.answer))
                 } catch {
                     answers[ip] = .failure(VPNDetectionError.wrapping(error))
                 }
@@ -596,10 +597,12 @@ extension VPNDetectionClient {
     /// How a client behaves. Everything has a default; an empty `Options` is no
     /// API key against production.
     public struct Options: Sendable {
-        /// Your API key. Without one a lookup is on Unlimited, the free plan:
-        /// `ip`, `is_vpn`, the Tor and relay members, `location` and `asn`, with
-        /// no daily or monthly cap. The paid plan, Data, answers every field,
-        /// and a batch needs it.
+        /// Your API key. Lookups need none to try: the free plan answers each
+        /// address's first lookups of the day without one, with `ip`, `is_vpn`,
+        /// the Tor and relay members, `location` and `asn`. A free API key
+        /// answers your organization's first lookups each day with every field,
+        /// and the basics with no cap. The Data plan answers every field on
+        /// every lookup, and a batch needs it.
         public var apiKey: String?
         /// Where the API is served. Default ``VPNDetectionClient/defaultBaseURL``.
         ///
@@ -704,7 +707,7 @@ private func withoutTrailingSlashes(_ url: URL) -> URL {
 /// A batch's answer with each entry kept apart, so one the client cannot read
 /// fails only its own address.
 private struct BatchEnvelope: Decodable {
-    var results: [String: Entry<Components.Schemas.LookupResponse>]?
+    var results: [String: Entry<ServedAnswer>]?
     var errors: [String: Entry<Components.Schemas.BatchLookupError>]?
 
     /// One entry, or nil where it could not be read.
@@ -714,6 +717,19 @@ private struct BatchEnvelope: Decodable {
         init(from decoder: any Decoder) throws {
             value = try? Value(from: decoder)
         }
+    }
+}
+
+/// One entry of a batch's `results`: the generated answer, unless its `is_vpn` is
+/// a null, which the generated reader would take for the member left out.
+private struct ServedAnswer: Decodable {
+    let answer: Components.Schemas.LookupResponse
+
+    init(from decoder: any Decoder) throws {
+        if let probe = try? IsVpnProbe(from: decoder), probe.isNull {
+            throw VPNDetectionError.unreadable("is_vpn is null")
+        }
+        answer = try Components.Schemas.LookupResponse(from: decoder)
     }
 }
 

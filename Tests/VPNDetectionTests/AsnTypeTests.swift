@@ -3,10 +3,10 @@ import Testing
 
 @testable import VPNDetection
 
-// Unlimited's answer stopped carrying the AS's `type` on 2026-11-26: it is a paid
-// plan's. `Asn.type` stays a `String`, so an answer without it reads empty, one
-// with it reads as served, and a `type` that is no string is refused as it was
-// while the member was required.
+// The free plan's answer leaves out the AS's `type`: it is a paid plan's.
+// `Asn.type` stays a `String`, so an answer without it reads empty, one with it
+// reads as served, and a `type` that is no string is refused as it was while the
+// member was required.
 @Suite("The AS's type, a paid plan's")
 struct AsnTypeTests {
     nonisolated(unsafe) static let served: [String: Any] = [
@@ -16,12 +16,12 @@ struct AsnTypeTests {
 
     @Test("an answer without it reads it empty and the rest as served, on every lookup")
     func absentReadsEmpty() async throws {
-        var unlimited = Self.served
-        unlimited.removeValue(forKey: "type")
+        var free = Self.served
+        free.removeValue(forKey: "type")
         let stub = StubTransport([
-            "45.83.91.1": .json(Self.answer(unlimited)), "myip": .json(Self.answer(unlimited, "45.83.91.9")),
-            "45.83.91.2": .json(Self.answer(unlimited, "45.83.91.2")),
-            "45.83.91.3": .json(Self.answer(unlimited, "45.83.91.3")),
+            "45.83.91.1": .json(Self.answer(free)), "myip": .json(Self.answer(free, "45.83.91.9")),
+            "45.83.91.2": .json(Self.answer(free, "45.83.91.2")),
+            "45.83.91.3": .json(Self.answer(free, "45.83.91.3")),
         ])
         let client = Self.client(stub)
 

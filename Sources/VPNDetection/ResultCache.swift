@@ -80,8 +80,8 @@ actor ResultCache {
         entries[ip]?.expires
     }
 
-    // A reduced answer, a spent trial's or a reached cap's, can change as soon as
-    // the organization's trial, plan or cap does, so it stays a minute at most
+    // A reduced answer, a spent day's or a reached cap's, can change as soon as
+    // the organization's day, plan or cap does, so it stays a minute at most
     // rather than the TTL. It is still cached, or a busy process would send
     // every repeat to the API.
     private func life(of result: LookupResult) -> Duration {

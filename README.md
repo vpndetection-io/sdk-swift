@@ -30,7 +30,7 @@ Requires Swift 6.1 or newer, and macOS 13, iOS 16, tvOS 16, watchOS 9 or visionO
 
 ## Usage
 
-**No API key needed to start.** Unlimited, the free plan, answers `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status, with no daily or monthly cap, with a key or without one.
+**No API key needed to try.** The free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status; a free key's answer past your organization's full answers for the day leaves out `is_vpn`. The Data plan answers every field on every lookup.
 
 ```swift
 import VPNDetection
@@ -102,7 +102,7 @@ print(acct.usage.requests)    // 580
 print(acct.usage.windowEnd)   // when the allowance resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the trial on the free plan; it is the same number a lookup is gated on. `hardLimit` is `nil` on an uncapped plan, which is not the same as zero.
+Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the UTC day's lookups answered with every field on the free plan; it is the same number a lookup is gated on. `hardLimit` is `nil` on an uncapped plan, which is not the same as zero.
 
 Show `plan.name` and compare against `plan.key`: a plan's name can change, and its key never does.
 
@@ -152,7 +152,7 @@ let client = VPNDetectionClient(options: .init(cache: .init(maxEntries: 50_000, 
 let clientNoCache = VPNDetectionClient(options: .init(cache: nil))
 ```
 
-An answer with `trialExpired` or `capReached` true is cached for a minute at most, so a change to your trial, plan or cap reaches you within a minute.
+An answer with `trialExpired` or `capReached` true is cached for a minute at most, so a change to your day's allowance, plan or cap reaches you within a minute.
 
 ### Private and reserved addresses
 
@@ -193,7 +193,7 @@ do {
 
 `kind` is one of `badRequest`, `unauthorized`, `forbidden`, `rateLimited`, `quotaExceeded`, `serverError` or `network`.
 
-Note that `rateLimited` and `quotaExceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded.
+Note that `rateLimited` and `quotaExceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded. A `429` without `Retry-After` is a lookup with no API key past its address's allowance for the day: it arrives as `quotaExceeded`, is sent once, and carries the API's own message, which says where to get a free key.
 
 Each attempt is abandoned after 30 seconds by default (`timeout` on the options), which fails as a retryable `network` error. One call can set its own, longer or shorter - `lookup`, `myIP`, `myEntitlement`, a batch, every `oauth` method, and from 4.3.0 every `client.database` call but the transfers:
 
@@ -299,13 +299,13 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-Unlimited leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, of the detail behind each flag it answers only Tor's and relay's, and it leaves out `company`, `abuse` and the finer `location` members, from `region` down; a free-plan key's answer carries `trialExpired`, true once its trial is spent, and a paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has Unlimited's. Every member but `ip` and `isVpn` is `Optional`, where `nil` means "not in your plan" rather than "checked, and no". The one exception is the AS's `type`, a paid plan's member of an `Asn` that Unlimited's answer leaves out: `asn?.type` is a `String`, and reads empty there.
+The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, of the detail behind each flag it answers only Tor's and relay's, and it leaves out `company`, `abuse` and the finer `location` members, from `region` down; a free-plan key's answer carries `trialExpired`, true once your organization's full answers for the UTC day are used up, and a paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has the basics and `isVpn`. Every member but `ip` and `isVpn` is `Optional`, where `nil` means "not in your plan" rather than "checked, and no". Two members are plain values that read empty where the answer leaves them out. The AS's `type`, a paid plan's member of an `Asn`: `asn?.type` is a `String`, and reads empty there. And `isVpn`, which is absent from a free key's answer past its organization's full answers for the day, when `trialExpired` is `true`: it is a `Bool` and reads `false` there, which means "not in this answer", never "not a VPN".
 
 ```swift
 result.isHosting ?? false    // when you only want the flag
-result.isHosting == nil      // on Unlimited: not in your plan
-result.location?.city == nil // on Unlimited: not in your plan either
-result.trialExpired == true  // a free-plan key's trial is spent
+result.isHosting == nil      // on the free plan: not in your plan
+result.location?.city == nil // on the free plan: not in your plan either
+result.trialExpired == true  // a free key past its full answers for the day: isVpn is not in this answer
 result.capReached == true    // a paid key past its overage cap
 ```
 

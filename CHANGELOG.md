@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.0.0 - 2026-11-29
+
+### Breaking changes
+
+- A capped answer throws quota_exceeded; trialExpired and vpn.method go; isVpn and Asn.type are Optional ([`53ac437`](https://github.com/vpndetection-io/sdk-swift/commit/53ac437f028a47b56857a5a728464237d590be86))
+
 ## 5.5.0 - 2026-11-29
 
 ### Features

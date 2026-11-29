@@ -34,7 +34,7 @@ struct LookupTests {
     func keylessAsnReadsWithOrWithoutItsType() async throws {
         let fixture = try await Answers.shared.fixture(for: .unauth)
 
-        let asn = try #require(fixture.result.asn, "an Unlimited answer carries the AS")
+        let asn = try #require(fixture.result.asn, "a keyless answer carries the AS")
         #expect(asn.asn != 0, "the probe address is announced")
         #expect(asn.name.isEmpty == false)
         // Empty where the API leaves the member out, a kind where it serves it.
@@ -42,9 +42,31 @@ struct LookupTests {
         print("asn.type of the keyless answer: \(asn.type.debugDescription), is_bot: \(served)")
     }
 
-    @Test("a free-plan key reaches the wire and its answer keeps the shape", Tier.trial.needsKey)
-    func trialKeepsTheShape() async throws {
-        assertServedByTier(try await Answers.shared.fixture(for: .trial))
+    @Test("a free-plan key reaches the wire and its answer keeps the shape", Tier.free.needsKey)
+    func freeKeepsTheShape() async throws {
+        assertServedByTier(try await Answers.shared.fixture(for: .free))
+    }
+
+    // Whole while the organization's lookups of the UTC day last and the basics
+    // after, so the relation `trialExpired` names is asserted and no fixed field
+    // set. `isVpn` is a plain `Bool`: where the basics leave it out it reads
+    // `false`, which `servedFields` takes for not served.
+    @Test("a free-plan key's answer is every field or the basics, as trialExpired says", Tier.free.needsKey)
+    func freeAnswerIsWholeOrTheBasics() async throws {
+        let result = try await Answers.shared.fixture(for: .free).result
+
+        switch result.trialExpired {
+        case true?:
+            #expect(result.servedFields.contains("is_vpn") == false, "the basics carry no is_vpn")
+            #expect(result.isVpn == false, "an is_vpn left out reads false")
+            #expect(result.isHosting == nil, "the basics carry no paid flag")
+            #expect(result.asn?.type == "", "the basics carry no AS type")
+        case false?:
+            #expect(result.servedFields.contains("is_vpn"), "a full answer carries is_vpn")
+            #expect(result.isHosting != nil, "a full answer carries the paid flags")
+        case nil:
+            Issue.record("a free-plan key's answer carries trial_expired, and this one does not")
+        }
     }
 
     @Test("a starter key reaches the wire and its answer keeps the shape", Tier.starter.needsKey)
@@ -90,7 +112,7 @@ struct LookupTests {
                     )
                 }
             }
-            if tier != .trial {
+            if tier != .free {
                 below = (tier, fields)
             }
         }
@@ -117,7 +139,7 @@ struct LookupTests {
                 )
                 print("\(tier.rawValue) adds \(added.sorted().joined(separator: ", "))")
             }
-            if tier != .trial {
+            if tier != .free {
                 below = (tier, fields)
             }
             top = fixture
@@ -164,10 +186,10 @@ struct LookupTests {
         #expect(await transport.facts.map(\.path) == ["/batch"], "one request, never retried")
     }
 
-    @Test("a free-plan key's batch of two is refused as a bad request, once", Tier.trial.needsKey)
-    func trialBatchOfTwoIsRefused() async throws {
-        let transport = RecordingTransport(key: Tier.trial.key)
-        let client = clientFor(.trial, transport: transport)
+    @Test("a free-plan key's batch of two is refused as a bad request, once", Tier.free.needsKey)
+    func freeBatchOfTwoIsRefused() async throws {
+        let transport = RecordingTransport(key: Tier.free.key)
+        let client = clientFor(.free, transport: transport)
 
         let results = try await client.lookupBatch([probe, "8.8.8.8"])
 
@@ -183,9 +205,9 @@ struct LookupTests {
         #expect(await transport.facts.map(\.path) == ["/batch"], "one request, never retried")
     }
 
-    @Test("a free-plan key's batch of one is answered", Tier.trial.needsKey)
-    func trialBatchOfOneIsAnswered() async throws {
-        let client = clientFor(.trial, transport: RecordingTransport(key: Tier.trial.key))
+    @Test("a free-plan key's batch of one is answered", Tier.free.needsKey)
+    func freeBatchOfOneIsAnswered() async throws {
+        let client = clientFor(.free, transport: RecordingTransport(key: Tier.free.key))
 
         let results = try await client.lookupBatch([probe])
 

@@ -138,7 +138,12 @@ extension LookupResult {
     /// member is a field the plan did not include, and a served `false` is
     /// still a member that is there.
     var servedFields: Set<String> {
-        var fields: Set<String> = ["ip", "is_vpn"]
+        // `is_vpn` is a plain `Bool` that reads `false` where the answer leaves it
+        // out, which only a free key's basics do, `trialExpired` true.
+        var fields: Set<String> = ["ip"]
+        if trialExpired != true {
+            fields.insert("is_vpn")
+        }
         for (name, flag) in servedFlags where flag != nil {
             fields.insert(name)
         }
@@ -151,7 +156,7 @@ extension LookupResult {
             "bittorrent": bittorrent != nil, "bot": bot != nil, "location": location != nil,
             "asn": asn != nil, "company": company != nil, "hostname": hostname != nil,
             "abuse": abuse != nil, "user_agent": userAgent != nil,
-            // A shared object's paid members are fields of their own: Unlimited
+            // A shared object's paid members are fields of their own: the free plan
             // answers the country, a paid plan the city as well.
             "location.region": location?.region != nil,
             "location.region_code": location?.regionCode != nil,

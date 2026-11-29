@@ -84,11 +84,34 @@ struct ConformanceTests {
             let stub = StubTransport([ip: .init(status: testCase.status, body: testCase.body.encoded)])
             // Each case on its own, so one the client refuses is named and the rest still run.
             let result: LookupResult
-            do {
-                result = try await testClient(stub).lookup(ip)
-            } catch {
-                Issue.record("\(testCase.name): the answer was refused: \(error)")
-                continue
+            let capped = testCase.expect.present?["cap_reached"] == true
+            #expect(capped == (testCase.expect.raises != nil), "\(testCase.name): cap_reached true raises, and only it")
+            if let raises = testCase.expect.raises {
+                // Retries on, so the request count says the answer was not sent again.
+                let failure = await #expect(throws: VPNDetectionError.self, "\(testCase.name)") {
+                    try await testClient(stub, retries: 2).lookup(ip)
+                }
+                guard let error = failure else {
+                    Issue.record("\(testCase.name): a capped answer did not raise")
+                    continue
+                }
+                #expect(error.kind.rawValue == raises.kind, "\(testCase.name): kind")
+                #expect(error.isRetryable == raises.retryable, "\(testCase.name): retryable")
+                #expect(error.status == raises.status, "\(testCase.name): status")
+                #expect(error.message == Self.cappedMessage, "\(testCase.name): message")
+                #expect(await stub.callCount == 1, "\(testCase.name): requests")
+                guard let carried = error.result else {
+                    Issue.record("\(testCase.name): the error carries no result")
+                    continue
+                }
+                result = carried
+            } else {
+                do {
+                    result = try await testClient(stub).lookup(ip)
+                } catch {
+                    Issue.record("\(testCase.name): the answer was refused: \(error)")
+                    continue
+                }
             }
 
             #expect(result.ip == testCase.expect.ip, "\(testCase.name)")
@@ -106,7 +129,82 @@ struct ConformanceTests {
             for (name, want) in testCase.expect.members {
                 expectMember(result, name, is: want, testCase.name)
             }
+            for name in testCase.expect.heldAbsent ?? [] {
+                expectHeldAbsent(result, name, testCase.name)
+            }
         }
+    }
+
+    static let cappedMessage = "the organization's lookups with every field are used; this answer has the basics"
+
+    // The corpus's own answer for each address, as a stub's routes.
+    func routes(for testCase: Corpus.BatchCase) -> [String: StubTransport.Route] {
+        (testCase.served ?? [:]).mapValues { .init(status: 200, body: $0.encoded) }
+    }
+
+    @Test("a capped entry is that entry's error, and the batch returns")
+    func aCappedEntryIsThatEntrysError() async throws {
+        let testCase = corpus.batchCase("a-capped-entry-is-that-entrys-error")
+        let stub = StubTransport(routes(for: testCase))
+
+        let results = try await testClient(stub, retries: 2).lookupBatch(testCase.input)
+
+        #expect(results.keys == testCase.expect.keys)
+        for ip in testCase.input {
+            guard testCase.expect.errorKeys?.contains(ip) == true else {
+                #expect(try results[ip]?.get().capReached == false, "\(ip) is answered")
+                continue
+            }
+            guard case .failure(let error) = results[ip] else {
+                Issue.record("\(ip) should carry its own error")
+                continue
+            }
+            #expect(error.kind.rawValue == testCase.expect.errorKinds?[ip], "\(ip): kind")
+            #expect(error.isRetryable == testCase.expect.errorRetryable?[ip], "\(ip): retryable")
+            #expect(error.status == testCase.expect.errorStatus?[ip], "\(ip): status")
+            #expect(error.message == Self.cappedMessage, "\(ip): message")
+            #expect(error.result?.ip == testCase.expect.errorResultIp?[ip], "\(ip): the answer as its result")
+            #expect(error.result?.capReached == true, "\(ip): the result is the capped answer")
+        }
+        await #expect(stub.callCount == testCase.expect.httpRequests)
+    }
+
+    @Test("a capped answer raises again from the cache, and is held a minute at most")
+    func aCappedAnswerRaisesAgainFromCache() async throws {
+        let testCase = corpus.batchCase("a-capped-answer-raises-again-from-cache")
+        let stub = StubTransport(routes(for: testCase))
+        let client = testClient(stub, retries: 2)
+        let ip = try #require(testCase.input.first)
+
+        var carried: LookupResult?
+        for call in 0..<(testCase.repeat ?? 1) {
+            let failure = await #expect(throws: VPNDetectionError.self, "lookup \(call)") {
+                try await client.lookup(ip)
+            }
+            #expect(failure?.kind.rawValue == testCase.expect.errorKinds?[ip], "lookup \(call)")
+            carried = carried ?? failure?.result
+            #expect(failure?.result == carried, "lookup \(call): the cached answer is its result")
+        }
+        // A batch entry served from the cache is that entry's error the same way.
+        let results = try await client.lookupBatch(testCase.input)
+        guard case .failure(let error) = results[ip] else {
+            Issue.record("\(ip) from the cache should carry its error")
+            return
+        }
+        #expect(error.kind.rawValue == testCase.expect.errorKinds?[ip], "batch entry")
+        #expect(error.result == carried, "batch entry: the cached answer is its result")
+        await #expect(stub.callCount == testCase.expect.httpRequests, "requests")
+        #expect(testCase.expect.everyCallRaises == true)
+
+        let held = try #require(carried)
+        let cache = ResultCache(CacheOptions(ttl: .seconds(3600)))
+        let before = ContinuousClock.now
+        await cache.set(ip, held)
+        let after = ContinuousClock.now
+        let expiry = try #require(await cache.expiry(ip))
+        let seconds = try #require(testCase.expect.maxTtlSeconds)
+        #expect(expiry >= before.advanced(by: .seconds(seconds)))
+        #expect(expiry <= after.advanced(by: .seconds(seconds)))
     }
 
     @Test("a 429 is classified by Retry-After, not by its status")
@@ -453,10 +551,6 @@ extension ConformanceTests {
     }
 
     func expectFlag(_ result: LookupResult, _ wire: String, is want: Bool, _ label: String = "") {
-        if wire == "is_vpn" {
-            #expect(result.isVpn == want, "\(label): is_vpn")
-            return
-        }
         guard let reader = Wire.flags[wire] else {
             Issue.record("\(label): \(wire) is not a known flag")
             return
@@ -469,12 +563,6 @@ extension ConformanceTests {
     }
 
     func expectAbsent(_ result: LookupResult, _ wire: String, _ label: String = "") {
-        // A held member: the public `isVpn` is a plain `Bool`, so one the wire left out
-        // reads false and is not told apart from a served false, as `asn.type` reads empty.
-        if wire == "is_vpn" {
-            #expect(result.isVpn == false, "\(label): is_vpn is held at false where the wire left it out")
-            return
-        }
         if let reader = Wire.flags[wire] {
             #expect(reader(result) == nil, "\(label): \(wire) must be ABSENT, not false")
             return
@@ -498,19 +586,20 @@ extension ConformanceTests {
             Issue.record("\(label): \(wire) must be present, but is absent")
             return
         }
-        let wanted = wire == "asn" ? Self.readingAsnType(want.numbersNormalized) : want.numbersNormalized
-        expectSame(got.numbersNormalized, wanted, "\(label): \(wire)")
+        expectSame(got.numbersNormalized, want.numbersNormalized, "\(label): \(wire)")
     }
 
-    /// The corpus's AS as this library reads it: `asn.type` is a `String` that
-    /// reads empty where the answer carries none, so an empty one stands for an
-    /// absent one and is left out of both sides.
-    static func readingAsnType(_ asn: JSONValue) -> JSONValue {
-        guard case .object(var members) = asn, members["type"] == .string("") else {
-            return asn
+    /// A held member reads as the language's absence, never `false` or an empty
+    /// string, so a basics answer cannot be taken for one that said "no".
+    func expectHeldAbsent(_ result: LookupResult, _ wire: String, _ label: String = "") {
+        switch wire {
+        case "is_vpn":
+            #expect(result.isVpn == nil, "\(label): is_vpn reads nil, not false")
+        case "asn.type":
+            #expect(result.asn != nil && result.asn?.type == nil, "\(label): asn.type reads nil, not an empty string")
+        default:
+            Issue.record("\(label): \(wire) is held absent, and this suite reads no such member")
         }
-        members["type"] = nil
-        return .object(members)
     }
 
     func expectSame(_ got: JSONValue, _ want: JSONValue, _ path: String) {

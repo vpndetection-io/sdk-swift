@@ -6,6 +6,9 @@ import OpenAPIRuntime
 ///
 /// `retryAfter` is set only for ``VPNDetectionErrorKind/rateLimited``, and it is
 /// the wait the API asked for rather than one the library invented.
+///
+/// `result` is set only for a capped answer: a ``VPNDetectionErrorKind/quotaExceeded``
+/// with status 200, thrown because the answer carried `cap_reached` true.
 public struct VPNDetectionError: Error, Sendable, Hashable {
     public let kind: VPNDetectionErrorKind
     public let message: String
@@ -13,6 +16,11 @@ public struct VPNDetectionError: Error, Sendable, Hashable {
     public let status: Int?
     /// The server-supplied wait, taken from `Retry-After`.
     public let retryAfter: Duration?
+    /// The answer a capped lookup came back with, the basics: its
+    /// ``LookupResult/capReached`` is `true` and its ``LookupResult/isVpn`` is
+    /// `nil`. Catching the error is the one way to carry on with it. `nil` on
+    /// every other failure.
+    public let result: LookupResult?
 
     /// Whether retrying this exact request could succeed.
     public var isRetryable: Bool {
@@ -21,16 +29,20 @@ public struct VPNDetectionError: Error, Sendable, Hashable {
 
     public init(
         kind: VPNDetectionErrorKind, message: String,
-        status: Int? = nil, retryAfter: Duration? = nil,
+        status: Int? = nil, retryAfter: Duration? = nil, result: LookupResult? = nil,
     ) {
         self.kind = kind
         self.message = message
         self.status = status
         self.retryAfter = retryAfter
+        self.result = result
     }
 }
 
 /// Why a request failed.
+///
+/// ``quotaExceeded`` is also what a capped answer raises, at status 200, with the
+/// answer as ``VPNDetectionError/result``.
 ///
 /// ``rateLimited`` and ``quotaExceeded`` both arrive as HTTP 429 and are NOT the
 /// same thing. A rate limit is the API protecting itself and carries
@@ -99,6 +111,18 @@ extension VPNDetectionError {
     /// an entry.
     static func fromEntry(status: Int, message: String) -> VPNDetectionError {
         from(status: status, headers: HTTPFields(), body: [], fallback: message)
+    }
+
+    /// An answer with `cap_reached` true: the organization's lookups with every
+    /// field are used, so the answer has the basics. Never retried, and carrying
+    /// the answer so a catch still has them. A bogon and an answer to no key never
+    /// carry the flag.
+    static func capped(_ result: LookupResult) -> VPNDetectionError {
+        VPNDetectionError(
+            kind: .quotaExceeded,
+            message: "the organization's lookups with every field are used; this answer has the basics",
+            status: 200, result: result,
+        )
     }
 
     /// A 200 the generated decoder read, holding a value the spec does not

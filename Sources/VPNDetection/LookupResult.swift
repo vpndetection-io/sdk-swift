@@ -12,15 +12,18 @@
 /// A detail object that is present but empty means the flag above it is false,
 /// and `web` is an empty list when `isWeb` is. A populated one always carries
 /// every one of its keys.
+///
+/// An answer with ``capReached`` true is never returned by a call: it is the
+/// ``VPNDetectionError/result`` of a thrown `quotaExceeded`, holding the basics.
 public struct LookupResult: Sendable, Hashable {
     /// The address that was looked up, normalized.
     public let ip: String
     /// Whether the address is VPN infrastructure. Every plan includes this, with
-    /// one exception: it is absent from a free key's answer past its
-    /// organization's full answers for the day, when ``trialExpired`` is `true`.
-    /// It reads `false` there, which means "not in this answer", never "not a
-    /// VPN".
-    public let isVpn: Bool
+    /// one exception: it is absent from an answer with ``capReached`` true,
+    /// which a call raises as ``VPNDetectionErrorKind/quotaExceeded`` and carries
+    /// as the error's ``VPNDetectionError/result``. `nil` there means "not in
+    /// this answer", never "not a VPN".
+    public let isVpn: Bool?
     /// Whether the address is reserved space (private, loopback, documentation and
     /// the like), which this package answers locally without a request. A served
     /// answer carries the API's own `is_bogon`, and this reads it.
@@ -108,23 +111,21 @@ public struct LookupResult: Sendable, Hashable {
     /// it out, when one was sent, on a paid plan or a free key's full answers.
     /// `nil` when none was, and on a bogon, which is answered locally.
     public let userAgent: UserAgentVerdict?
-    /// On answers to a key on the free plan only: `false` while its organization's
-    /// lookups of the UTC day answer every field, `true` once those are used up
-    /// and the answer has the basics, without ``isVpn``.
-    public let trialExpired: Bool?
-    /// On every answer to a key on a paid plan, and on no other: `false` while
-    /// the answer has every field, `true` once its organization's overage cap
-    /// is reached and the answer has the basics and ``isVpn``. Lookups answered
-    /// past the cap are not billed; raising or removing the cap in Billing turns
-    /// it `false` again.
+    /// On every answer to a key, and on no other: `false` while the answer has
+    /// every field, `true` once the organization's allowance is used (a free
+    /// key's full answers for the UTC day, a paid key's quota or overage cap)
+    /// and the answer has the basics, without ``isVpn``. A call never returns
+    /// one that is `true`: it throws ``VPNDetectionErrorKind/quotaExceeded``
+    /// carrying the answer as ``VPNDetectionError/result``. Lookups answered
+    /// past a paid key's cap are not billed; raising or removing the cap in
+    /// Billing turns it `false` again.
     public let capReached: Bool?
 }
 
 /// What is known about the VPN attribution.
 ///
 /// Every key is present when the object is populated, empty values included; the
-/// object is empty when `isVpn` is false. `method` is deprecated: no plan is
-/// answered with it since 2026-10-20, so it is `nil`.
+/// object is empty when `isVpn` is false.
 public struct VpnDetail: Sendable, Hashable {
     /// The VPN provider, or an empty string for an unattributed range.
     public let provider: String?
@@ -132,15 +133,12 @@ public struct VpnDetail: Sendable, Hashable {
     public let lastSeen: String?
     /// How strongly the attribution is supported.
     public let confidence: String?
-    /// Deprecated: no plan is answered with it since 2026-10-20, so it is always
-    /// `nil`; read `confidence` instead. It goes in the next major.
-    public let method: String?
     /// The name the provider catalog gives `provider`, the ID to key on; an empty
     /// string where the catalog names none.
     public let providerName: String?
 
     public var isEmpty: Bool {
-        provider == nil && lastSeen == nil && confidence == nil && method == nil && providerName == nil
+        provider == nil && lastSeen == nil && confidence == nil && providerName == nil
     }
 }
 
@@ -506,8 +504,8 @@ public struct Asn: Sendable, Hashable {
     /// The AS operator's own registrable domain.
     public let domain: String
     /// `isp`, `hosting`, `education`, `government` or `business`. On a paid plan;
-    /// empty where the answer carries none, as the free plan's does not.
-    public let type: String
+    /// `nil` where the answer carries none, as the free plan's does not.
+    public let type: String?
     /// The announced prefix covering the address, the most specific when
     /// several do.
     public let prefix: String
@@ -559,11 +557,9 @@ public struct AbuseContact: Sendable, Hashable {
 extension LookupResult {
     init(_ body: Components.Schemas.LookupResponse) throws {
         self.ip = body.ip
-        // Absent from a free key's answer past the day's full answers; a served null
-        // never gets here (``AnswerMiddleware``, ``BatchEnvelope``). The public type
-        // stays a plain `Bool`, so an absent one reads `false`, and ``trialExpired``
-        // is what says it was left out.
-        self.isVpn = body.isVpn ?? false
+        // Absent from an answer with `cap_reached` true; a served null never gets
+        // here (``AnswerMiddleware``, ``BatchEnvelope``).
+        self.isVpn = body.isVpn
         self.isBogon = body.isBogon ?? false
         self.isHosting = body.isHosting
         self.isRelay = body.isRelay
@@ -605,7 +601,6 @@ extension LookupResult {
         self.hostname = body.hostname
         self.abuse = body.abuse.map(AbuseContact.init)
         self.userAgent = try body.userAgent.map { try UserAgentVerdict($0.value1) }
-        self.trialExpired = body.trialExpired
         self.capReached = body.capReached
     }
 }
@@ -615,7 +610,6 @@ extension VpnDetail {
         self.provider = detail.provider
         self.lastSeen = try fullDate(detail.lastSeen, "vpn.last_seen")
         self.confidence = detail.confidence
-        self.method = detail.method
         self.providerName = detail.providerName
     }
 }
@@ -823,15 +817,14 @@ extension Asn {
 /// answer missing one, or carrying a null, is refused; the public `Asn` keeps
 /// `country` and `rpkiStatus` optional because 5.1.0 shipped them that way.
 ///
-/// `type` is the exception: a paid plan's member, left out of the free plan's
-/// answer. The public `Asn.type` stays a `String`, so an answer
-/// without it reads empty, while one that carries it is read as served and a
-/// `null` or another JSON type is refused as before.
+/// `type` is the exception: a paid plan's member, left out of a basics answer.
+/// The public `Asn.type` is `nil` there, while one that carries it is read as
+/// served and a `null` or another JSON type is refused as before.
 struct WireAsn: Codable, Hashable, Sendable {
     var asn: Int64
     var name: String
     var domain: String
-    var type: String
+    var type: String?
     var prefix: String
     var country: String
     var rpkiStatus: String
@@ -847,7 +840,7 @@ struct WireAsn: Codable, Hashable, Sendable {
         name = try members.decode(String.self, forKey: .name)
         domain = try members.decode(String.self, forKey: .domain)
         // `decodeIfPresent` would read a served null as absent, which the spec never allowed.
-        type = members.contains(.type) ? try members.decode(String.self, forKey: .type) : ""
+        type = members.contains(.type) ? try members.decode(String.self, forKey: .type) : nil
         prefix = try members.decode(String.self, forKey: .prefix)
         country = try members.decode(String.self, forKey: .country)
         rpkiStatus = try members.decode(String.self, forKey: .rpkiStatus)

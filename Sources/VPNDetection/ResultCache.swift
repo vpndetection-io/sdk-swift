@@ -4,8 +4,9 @@ import Foundation
 public struct CacheOptions: Sendable, Hashable {
     /// Maximum number of addresses held. Default 10000.
     public var maxEntries: Int
-    /// How long an answer stays fresh. Default 1 hour. An answer marked
-    /// `trialExpired` or `capReached` stays at most a minute.
+    /// How long an answer stays fresh. Default 1 hour. An answer with
+    /// `capReached` true stays at most a minute, and each lookup it serves
+    /// throws ``VPNDetectionErrorKind/quotaExceeded`` again.
     public var ttl: Duration
 
     public init(maxEntries: Int = 10_000, ttl: Duration = .seconds(3600)) {
@@ -80,12 +81,11 @@ actor ResultCache {
         entries[ip]?.expires
     }
 
-    // A reduced answer, a spent day's or a reached cap's, can change as soon as
-    // the organization's day, plan or cap does, so it stays a minute at most
-    // rather than the TTL. It is still cached, or a busy process would send
-    // every repeat to the API.
+    // A capped answer can change as soon as the organization's day, plan or cap
+    // does, so it stays a minute at most rather than the TTL. It is still cached,
+    // or a busy process would send every repeat to the API; each hit raises again.
     private func life(of result: LookupResult) -> Duration {
-        guard result.trialExpired == true || result.capReached == true else {
+        guard result.capReached == true else {
             return ttl
         }
         return min(ttl, Self.reducedTTL)

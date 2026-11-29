@@ -81,10 +81,21 @@ struct Corpus: Decodable, Sendable {
             let present: [String: Bool]?
             let absent: [String]?
             let emptyPresent: [String]?
+            /// What the call raises, for a capped answer: nil when it returns.
+            let raises: Raises?
+            /// Members the language reads as its absence (nil), never `false` or `""`:
+            /// a wire name, or `asn.type` for the AS's.
+            let heldAbsent: [String]?
             let members: [String: JSONValue]
 
+            struct Raises: Decodable, Sendable {
+                let kind: String
+                let retryable: Bool
+                let status: Int
+            }
+
             private enum Role: String, CodingKey, CaseIterable {
-                case ip, isBogon, present, absent, emptyPresent
+                case ip, isBogon, present, absent, emptyPresent, raises, heldAbsent
             }
 
             init(from decoder: any Decoder) throws {
@@ -94,6 +105,8 @@ struct Corpus: Decodable, Sendable {
                 present = try roles.decodeIfPresent([String: Bool].self, forKey: .present)
                 absent = try roles.decodeIfPresent([String].self, forKey: .absent)
                 emptyPresent = try roles.decodeIfPresent([String].self, forKey: .emptyPresent)
+                raises = try roles.decodeIfPresent(Raises.self, forKey: .raises)
+                heldAbsent = try roles.decodeIfPresent([String].self, forKey: .heldAbsent)
                 var all = try JSONValue(from: decoder).objectValue
                 for role in Role.allCases {
                     all.removeValue(forKey: role.rawValue)
@@ -122,6 +135,8 @@ struct Corpus: Decodable, Sendable {
         let name: String
         let input: [String]
         let `repeat`: Int?
+        /// The body the API serves for each address, where the case names one.
+        let served: [String: JSONValue]?
         let expect: Expect
 
         struct Expect: Decodable, Sendable {
@@ -131,6 +146,11 @@ struct Corpus: Decodable, Sendable {
             let errorKeys: [String]?
             let keyCount: Int?
             let errorKinds: [String: String]?
+            let errorRetryable: [String: Bool]?
+            let errorStatus: [String: Int]?
+            let errorResultIp: [String: String]?
+            let everyCallRaises: Bool?
+            let maxTtlSeconds: Int?
         }
     }
 
@@ -250,6 +270,7 @@ extension JSONValue {
 // these tables from quietly satisfying an assertion.
 enum Wire {
     static let flags: [String: @Sendable (LookupResult) -> Bool?] = [
+        "is_vpn": { $0.isVpn },
         "is_hosting": { $0.isHosting },
         "is_relay": { $0.isRelay },
         "is_tor": { $0.isTor },
@@ -267,7 +288,6 @@ enum Wire {
         "is_dns_resolver": { $0.isDnsResolver },
         "is_bittorrent": { $0.isBittorrent },
         "is_bot": { $0.isBot },
-        "trial_expired": { $0.trialExpired },
         "cap_reached": { $0.capReached },
     ]
 
@@ -315,7 +335,6 @@ extension VpnDetail {
         provider.map { fields["provider"] = .string($0) }
         lastSeen.map { fields["last_seen"] = .string($0) }
         confidence.map { fields["confidence"] = .string($0) }
-        method.map { fields["method"] = .string($0) }
         providerName.map { fields["provider_name"] = .string($0) }
         return fields
     }
@@ -499,12 +518,7 @@ extension Asn {
         var fields: [String: JSONValue] = [
             "asn": .int(asn), "name": .string(name), "domain": .string(domain), "prefix": .string(prefix),
         ]
-        // `type` is a plain String that reads empty where the answer carries none
-        // (a paid plan's member), so an empty one is not told apart from absent.
-        // `ConformanceTests.readingAsnType` holds the corpus to the same reading.
-        if !type.isEmpty {
-            fields["type"] = .string(type)
-        }
+        type.map { fields["type"] = .string($0) }
         country.map { fields["country"] = .string($0) }
         rpkiStatus.map { fields["rpki_status"] = .string($0) }
         return fields

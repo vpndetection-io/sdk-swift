@@ -48,7 +48,7 @@ extension LookupResult {
     /// whatever the lookup sent: no request is made to judge it. Note this is deliberately the WIDEST shape regardless
     /// of your plan, so do not infer which fields your plan includes from it.
     static func bogon(_ ip: String) -> LookupResult {
-        let vpn = VpnDetail(provider: nil, lastSeen: nil, confidence: nil, method: nil, providerName: nil)
+        let vpn = VpnDetail(provider: nil, lastSeen: nil, confidence: nil, providerName: nil)
         let classDetail = ClassDetail(provider: nil, confidence: nil, lastSeen: nil, providerName: nil)
         let proxy = ProxyDetail(
             provider: nil, firstSeen: nil, lastSeen: nil,
@@ -69,7 +69,7 @@ extension LookupResult {
             carrier: .empty, satellite: .empty, ssh: .empty, smtp: .empty, web: [],
             dnsResolver: .empty, bittorrent: .empty, bot: .empty,
             location: .empty, asn: .empty, company: .empty, hostname: "", abuse: .empty,
-            userAgent: nil, trialExpired: nil, capReached: nil,
+            userAgent: nil, capReached: nil,
         )
     }
 }

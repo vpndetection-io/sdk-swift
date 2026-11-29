@@ -929,7 +929,7 @@ extension ClientTests {
         let result = try await client.myIP()
 
         #expect(result.ip == "45.83.91.1")
-        #expect(result.isVpn)
+        #expect(result.isVpn == true)
     }
 
     // The cache is keyed by address, and which address this is IS the question:

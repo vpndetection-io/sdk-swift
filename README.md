@@ -13,7 +13,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/vpndetection-io/sdk-swift.git", from: "5.5.0"),
+    .package(url: "https://github.com/vpndetection-io/sdk-swift.git", from: "6.0.0"),
 ]
 ```
 
@@ -30,17 +30,22 @@ Requires Swift 6.1 or newer, and macOS 13, iOS 16, tvOS 16, watchOS 9 or visionO
 
 ## Usage
 
-**No API key needed to try.** The free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics with no cap. The basics are `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status; a free key's answer past your organization's full answers for the day leaves out `is_vpn`. The Data plan answers every field on every lookup.
+**No API key needed to try.** The free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics after, which a lookup raises as `quotaExceeded` ([below](#when-your-allowance-is-used)). The basics are `ip`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status. The Data plan answers every field on every lookup.
 
 ```swift
 import VPNDetection
 
 let client = VPNDetectionClient()
 
-let result = try await client.lookup("45.83.91.1")
-print(result.isVpn)                 // true
-print(result.location?.country)     // the ISO 3166 country code
-print(result.asn?.name)             // who runs the announcing network
+do {
+    let result = try await client.lookup("45.83.91.1")
+    print(result.isVpn == true)         // true
+    print(result.location?.country)     // the ISO 3166 country code
+    print(result.asn?.name)             // who runs the announcing network
+} catch let error as VPNDetectionError where error.kind == .quotaExceeded {
+    // The allowance is used: error.result has the basics, and nothing else was lost.
+    print(error.result?.location?.country)
+}
 ```
 
 ### With an API key
@@ -51,7 +56,7 @@ A paid plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags
 let client = VPNDetectionClient(apiKey: ProcessInfo.processInfo.environment["VPNDETECTION_API_KEY"]!)
 
 let result = try await client.lookup("45.83.91.1")
-print(result.isVpn)                 // true
+print(result.isVpn == true)         // true
 print(result.isHosting)             // Optional(true), on a paid plan
 print(result.vpn?.provider)         // Optional("nordvpn"), on a paid plan
 ```
@@ -116,14 +121,14 @@ let results = try await client.lookupBatch(["45.83.91.1", "8.8.8.8", "1.1.1.1"])
 for (ip, outcome) in results {
     switch outcome {
     case .success(let result):
-        print("\(ip): \(result.isVpn)")
+        print("\(ip): \(result.isVpn == true)")
     case .failure(let error):
         print("\(ip): \(error)")
     }
 }
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. `results["8.8.8.8"]` gets one back on its own, and `results.keys` is the order you passed in.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An entry past your allowance is `quotaExceeded` with its answer as `result`, as a lookup of it is, and the rest of the batch is answered. `results["8.8.8.8"]` gets one back on its own, and `results.keys` is the order you passed in.
 
 How many chunks are in flight at once, how many times a failed chunk is retried, and how long each attempt at a chunk may take, are configurable per call:
 
@@ -139,10 +144,10 @@ Answers are cached by default, so repeat lookups of the same address are free:
 let client = VPNDetectionClient()
 
 let result = try await client.lookup("45.83.91.1")
-print(result.isVpn)    // true, API request
+print(result.isVpn == true)    // true, API request
 
 let result2 = try await client.lookup("45.83.91.1")
-print(result2.isVpn)   // true, no API request, result was cached
+print(result2.isVpn == true)   // true, no API request, result was cached
 ```
 
 You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it:
@@ -152,7 +157,7 @@ let client = VPNDetectionClient(options: .init(cache: .init(maxEntries: 50_000, 
 let clientNoCache = VPNDetectionClient(options: .init(cache: nil))
 ```
 
-An answer with `trialExpired` or `capReached` true is cached for a minute at most, so a change to your day's allowance, plan or cap reaches you within a minute.
+An answer with `capReached` true is cached for a minute at most, so a change to your day's allowance, plan or cap reaches you within a minute, and each lookup it serves raises `quotaExceeded` again.
 
 ### Private and reserved addresses
 
@@ -161,7 +166,7 @@ Private, loopback, link-local, documentation and multicast addresses (and their 
 ```swift
 let result = try await client.lookup("192.168.1.1")
 result.isBogon   // true, this answer was computed rather than served
-result.isVpn     // false
+result.isVpn     // Optional(false)
 ```
 
 The check is available on the client, which is handy when your inputs are addresses anyway:
@@ -299,15 +304,30 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, of the detail behind each flag it answers only Tor's and relay's, and it leaves out `company`, `abuse` and the finer `location` members, from `region` down; a free-plan key's answer carries `trialExpired`, true once your organization's full answers for the UTC day are used up, and a paid key's carries `capReached`, true once its organization's overage cap is reached and the answer has the basics and `isVpn`. Every member but `ip` and `isVpn` is `Optional`, where `nil` means "not in your plan" rather than "checked, and no". Two members are plain values that read empty where the answer leaves them out. The AS's `type`, a paid plan's member of an `Asn`: `asn?.type` is a `String`, and reads empty there. And `isVpn`, which is absent from a free key's answer past its organization's full answers for the day, when `trialExpired` is `true`: it is a `Bool` and reads `false` there, which means "not in this answer", never "not a VPN".
+The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, of the detail behind each flag it answers only Tor's and relay's, and it leaves out `company`, `abuse` and the finer `location` members, from `region` down. Every member but `ip` is `Optional`, where `nil` means "not in your plan, or not in this answer" rather than "checked, and no". That includes `isVpn`, which an answer past your allowance leaves out, and the AS's `type`, a paid plan's member of an `Asn`: both read `nil` there, never `false` or an empty string.
 
 ```swift
 result.isHosting ?? false    // when you only want the flag
 result.isHosting == nil      // on the free plan: not in your plan
 result.location?.city == nil // on the free plan: not in your plan either
-result.trialExpired == true  // a free key past its full answers for the day: isVpn is not in this answer
-result.capReached == true    // a paid key past its overage cap
+result.isVpn == nil          // the basics of a capped answer: not in this answer
 ```
+
+### When your allowance is used
+
+Every answer to a key carries `capReached`: `false` while the answer has every field, `true` once your organization's allowance is used (a free key's full answers for the UTC day, a paid key's quota or overage cap) and the answer has the basics. A lookup, `myIP` with a key and each batch entry throw `quotaExceeded` for it, never retried, with status 200 and the answer as the error's `result`, so a call can no longer carry on without the fields it was built on:
+
+```swift
+do {
+    let result = try await client.lookup("146.70.116.130")
+    // Every field.
+} catch let error as VPNDetectionError where error.kind == .quotaExceeded && error.status == 200 {
+    // The organization's lookups with every field are used; this answer has the basics.
+    let basics = error.result
+}
+```
+
+No option turns it off, and catching the error is the one way to carry on. A bogon and a lookup without a key never raise it: a keyless address past its day's allowance is a `quotaExceeded` with status 429 and no `result`. The answer is cached for a minute and each lookup it serves raises again.
 
 ### A value the API adds
 

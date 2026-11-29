@@ -103,6 +103,12 @@ public struct VPNDetectionClient: Sendable {
     /// A bogon is answered locally and never reaches the network. Everything
     /// else is served, then cached for this instance.
     ///
+    /// Throws ``VPNDetectionErrorKind/quotaExceeded``, status 200, never retried,
+    /// when the answer carries `cap_reached`: the organization's lookups with
+    /// every field are used, and the error's ``VPNDetectionError/result`` is the
+    /// answer, the basics. A cached one throws again on each call. No option turns
+    /// this off; catching the error is the one way to carry on.
+    ///
     /// - Parameters:
     ///   - retries: Overrides the client's retry count for this call.
     ///   - timeout: Overrides the client's ``Options/timeout`` for this call, in
@@ -139,7 +145,7 @@ public struct VPNDetectionClient: Sendable {
         }
         let userAgent = agent(userAgent)
         guard let cache else {
-            return try await fetch(ip, userAgent: userAgent, retries: retries, timeout: timeout)
+            return try raising(await fetch(ip, userAgent: userAgent, retries: retries, timeout: timeout))
         }
         // Concurrent misses for one address and agent share one request: the first
         // leads it and the rest wait for its landing, a batch's included.
@@ -147,7 +153,7 @@ public struct VPNDetectionClient: Sendable {
         while true {
             switch await cache.claim(key) {
             case .hit(let hit):
-                return hit
+                return try raising(hit)
             case .lead(let flight):
                 let result: LookupResult
                 do {
@@ -157,11 +163,11 @@ public struct VPNDetectionClient: Sendable {
                     throw error
                 }
                 await cache.land(key, flight, .served(result))
-                return result
+                return try raising(result)
             case .wait(let ticket):
                 switch await cache.collect(ticket) {
                 case .served(let result):
-                    return result
+                    return try raising(result)
                 case .failed(let error):
                     throw error
                 case .abandoned:
@@ -205,6 +211,9 @@ public struct VPNDetectionClient: Sendable {
     /// address this is IS the question: a machine that moves between networks
     /// would otherwise be told where it used to be.
     ///
+    /// Throws ``VPNDetectionErrorKind/quotaExceeded`` for a capped answer, as
+    /// ``lookup(_:retries:timeout:)`` does.
+    ///
     /// - Parameters:
     ///   - retries: Overrides the client's retry count for this call.
     ///   - timeout: Bounds each attempt, as on ``lookup(_:retries:timeout:)``.
@@ -222,7 +231,7 @@ public struct VPNDetectionClient: Sendable {
             try checkRetries(retries)
         }
         let userAgent = agent(userAgent)
-        return try await withRetry(retries ?? self.retries) {
+        let result = try await withRetry(retries ?? self.retries) {
             try await withDeadline(timeout ?? self.timeout) {
                 let output = try await api.lookupMyIp(query: .init(userAgent: userAgent))
                 guard case .ok(let ok) = output else {
@@ -233,6 +242,7 @@ public struct VPNDetectionClient: Sendable {
                 return try LookupResult(ok.body.json)
             }
         }
+        return try raising(result)
     }
 
     /// What this client's key is entitled to, and how much of it has been used.
@@ -287,7 +297,10 @@ public struct VPNDetectionClient: Sendable {
     /// error as its value, so one bad entry cannot lose the rest of the answers:
     /// the API reports a per-entry failure with the status the single lookup
     /// would have answered, and a chunk that fails as a whole marks every
-    /// address in it. The batch endpoint needs a paid plan: without a key every
+    /// address in it. An answer with `cap_reached` is that address's error,
+    /// ``VPNDetectionErrorKind/quotaExceeded`` carrying the answer as its
+    /// ``VPNDetectionError/result``, fresh or cached; the batch still returns. The
+    /// batch endpoint needs a paid plan: without a key every
     /// address in a request of two or more carries an unauthorized error, and a
     /// free-plan key's request of two or more a bad request (HTTP 402). A
     /// request of one address is answered as its lookup would be.
@@ -425,7 +438,7 @@ public struct VPNDetectionClient: Sendable {
         var byAsked: [String: BatchResults.Outcome] = [:]
         byAsked.reserveCapacity(asked.count)
         for ip in asked {
-            byAsked[ip] = outcomes[unmapped(ip)]
+            byAsked[ip] = outcomes[unmapped(ip)].map(raising)
         }
         return BatchResults(keys: asked, outcomes: byAsked)
     }
@@ -601,7 +614,8 @@ extension VPNDetectionClient {
         /// address's first lookups of the day without one, with `ip`, `is_vpn`,
         /// the Tor and relay members, `location` and `asn`. A free API key
         /// answers your organization's first lookups each day with every field,
-        /// and the basics with no cap. The Data plan answers every field on
+        /// and the basics with `cap_reached` after, which a call raises as
+        /// ``VPNDetectionErrorKind/quotaExceeded``. The Data plan answers every field on
         /// every lookup, and a batch needs it.
         public var apiKey: String?
         /// Where the API is served. Default ``VPNDetectionClient/defaultBaseURL``.
@@ -679,6 +693,22 @@ extension VPNDetectionClient {
             self.timeout = timeout
         }
     }
+}
+
+// A capped answer is the call's failure, and its error carries the answer. Applied
+// after the cache, which holds the answer for a minute and so raises on each hit.
+private func raising(_ result: LookupResult) throws -> LookupResult {
+    guard result.capReached == true else {
+        return result
+    }
+    throw VPNDetectionError.capped(result)
+}
+
+private func raising(_ outcome: BatchResults.Outcome) -> BatchResults.Outcome {
+    guard case .success(let result) = outcome, result.capReached == true else {
+        return outcome
+    }
+    return .failure(VPNDetectionError.capped(result))
 }
 
 // An empty user agent is none, as the API reads `user_agent=`. A long one is

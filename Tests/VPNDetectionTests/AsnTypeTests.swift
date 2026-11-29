@@ -4,9 +4,8 @@ import Testing
 @testable import VPNDetection
 
 // The free plan's answer leaves out the AS's `type`: it is a paid plan's.
-// `Asn.type` stays a `String`, so an answer without it reads empty, one with it
-// reads as served, and a `type` that is no string is refused as it was while the
-// member was required.
+// `Asn.type` is `nil` for an answer without it, never an empty string, one with
+// it reads as served, and a `type` that is no string is refused.
 @Suite("The AS's type, a paid plan's")
 struct AsnTypeTests {
     nonisolated(unsafe) static let served: [String: Any] = [
@@ -14,8 +13,8 @@ struct AsnTypeTests {
         "prefix": "146.70.116.0/24", "country": "RO", "rpki_status": "valid",
     ]
 
-    @Test("an answer without it reads it empty and the rest as served, on every lookup")
-    func absentReadsEmpty() async throws {
+    @Test("an answer without it reads nil and the rest as served, on every lookup")
+    func absentReadsNil() async throws {
         var free = Self.served
         free.removeValue(forKey: "type")
         let stub = StubTransport([
@@ -32,13 +31,14 @@ struct AsnTypeTests {
         ]
         for result in results {
             let asn = try #require(result.asn, "the answer of \(result.ip) carries an asn")
-            #expect(asn.type == "", "type of \(result.ip)")
+            #expect(asn.type == nil, "type of \(result.ip)")
             #expect(asn.asn == 9009 && asn.name == "M247 Europe SRL" && asn.domain == "m247global.com")
             #expect(asn.prefix == "146.70.116.0/24" && asn.country == "RO" && asn.rpkiStatus == "valid")
         }
 
         let before = await stub.callCount
-        #expect(try await client.lookup("45.83.91.1").asn?.type == "", "the cached answer reads the same")
+        let cached = try await client.lookup("45.83.91.1")
+        #expect(cached.asn != nil && cached.asn?.type == nil, "the cached answer reads the same")
         await #expect(stub.callCount == before, "the second lookup came from the cache")
     }
 

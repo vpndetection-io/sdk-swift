@@ -66,8 +66,8 @@ public struct Entitlement: Sendable, Hashable {
         /// What the plan includes. Zero on a plan that includes none.
         public let quota: Int64
         /// Where full answers stop: past it, a paid key is answered with
-        /// the basics, `isVpn` and `capReached` true, uncharged, until the window
-        /// ends or the cap is raised. `nil` means NEVER, which is the normal
+        /// the basics and `capReached` true, uncharged, until the window ends or
+        /// the cap is raised, and a lookup raises ``VPNDetectionErrorKind/quotaExceeded``. `nil` means NEVER, which is the normal
         /// state of an uncapped paid plan and is not the same as zero. Above
         /// the quota and below this, requests are served and billed as overage.
         public let hardLimit: Int64?

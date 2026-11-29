@@ -15,7 +15,7 @@ struct LiveTests {
 
         let vpn = try await client.lookup("45.83.91.1")
         #expect(vpn.ip == "45.83.91.1")
-        #expect(vpn.isVpn)
+        #expect(vpn.isVpn == true)
         #expect(vpn.isBogon == false)
 
         let notVpn = try await client.lookup("1.1.1.1")

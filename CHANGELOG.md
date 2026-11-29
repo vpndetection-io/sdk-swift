@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 5.5.0 - 2026-11-29
+
+### Features
+
+- Read a free key's answer without is_vpn ([`8110aba`](https://github.com/vpndetection-io/sdk-swift/commit/8110aba5aadc421ce3036774139120522d8386d1))
+
 ## 5.4.0 - 2026-11-27
 
 ### Features

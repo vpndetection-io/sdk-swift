@@ -226,7 +226,19 @@ extension TestOrigin.Answer {
     /// all, and never more than 20 ms between two bytes. Padded, because the
     /// shortest listing the API can send is over before a deadline worth testing.
     static var trickledListing: Self {
-        let body = Array((#"{"databases":[]"# + String(repeating: " ", count: 34) + "}").utf8)
+        paddedListing(spaces: 34)
+    }
+
+    /// The same listing padded to about thirty seconds at a byte every 20 ms,
+    /// never more than 20 ms between two bytes: far longer than a loaded runner
+    /// can delay a timer, so a call that ends in a fraction of it was ended by its
+    /// deadline, not by the body finishing.
+    static var slowListing: Self {
+        paddedListing(spaces: 1_484)
+    }
+
+    private static func paddedListing(spaces: Int) -> Self {
+        let body = Array((#"{"databases":[]"# + String(repeating: " ", count: spaces) + "}").utf8)
         return .init(
             status: .ok,
             headers: [("Content-Type", "application/json"), ("Content-Length", "\(body.count)")],

@@ -131,15 +131,18 @@ struct TimeoutTests {
 
     // The client keeps its 30 second default, so only the per-call value can end
     // any of these. The head lands at once and the body then arrives a byte at a
-    // time, so no single read ever waits long enough to be what fired; the
-    // redirect has no body to trickle, so its origin never answers at all.
+    // time for about thirty seconds, so no single read ever waits long enough to
+    // be what fired; the redirect has no body to trickle, so its origin never
+    // answers at all. A bound far under that stall is the deadline firing however
+    // loaded the runner, and a per-call value accepted and ignored ends at the
+    // client's thirty seconds, past it.
     @Test(
         "a per-call timeout bounds every database call", .timeLimit(.minutes(1)),
         arguments: DatabaseCall.allCases,
     )
     func aPerCallTimeoutBoundsEveryDatabaseCall(_ call: DatabaseCall) async throws {
         let origin = try await TestOrigin.start { _ in
-            call == .downloadURL ? .silence : .trickledListing
+            call == .downloadURL ? .silence : .slowListing
         }
         defer { Task { try? await origin.stop() } }
         let client = Self.client(origin)
@@ -152,9 +155,9 @@ struct TimeoutTests {
         #expect(failure.isRetryable)
         #expect(failure.message.hasPrefix("the request timed out"), "\(failure.message)")
         #expect(elapsed >= Self.atLeast, "failed after \(elapsed), before the deadline could fire")
-        // Under the listing's own thousand milliseconds, so a per-call value that
-        // was accepted and ignored cannot pass by the body simply finishing.
-        #expect(elapsed < .milliseconds(900), "failed after \(elapsed), not at the per-call deadline")
+        // Half the stall: the body could not have finished, and a per-call value
+        // that was accepted and ignored ends at the client's thirty seconds.
+        #expect(elapsed < .seconds(15), "failed after \(elapsed), not at the per-call deadline")
         #expect(origin.receivedPaths.count == 1)
     }
 
@@ -165,7 +168,11 @@ struct TimeoutTests {
         "a database call with no timeout falls back to the client's", .timeLimit(.minutes(1)),
     )
     func aDatabaseCallWithoutAnOverrideUsesTheClients() async throws {
-        let origin = try await TestOrigin.start { _ in .trickledListing }
+        // The listing is served whole to the first call, which has ten seconds, and
+        // stalls for thirty on the second, so the client's 300 ms is all that ends it.
+        let origin = try await TestOrigin.start { path in
+            path.contains("/database/list") ? .trickledListing : .slowListing
+        }
         defer { Task { try? await origin.stop() } }
         let client = Self.client(origin, timeout: .milliseconds(300))
 
@@ -179,7 +186,10 @@ struct TimeoutTests {
         #expect(databases.isEmpty)
         #expect(try #require(failure).kind == .network)
         #expect(elapsed >= Self.atLeast, "failed after \(elapsed), before the client's deadline could fire")
-        #expect(elapsed < .milliseconds(900), "failed after \(elapsed), not at the client's timeout")
+        // Under the first call's ten seconds, which a value left in the client would
+        // end at, and under the stall's thirty, which no timeout at all would.
+        #expect(elapsed < .seconds(5), "failed after \(elapsed), not at the client's timeout")
+        #expect(origin.receivedPaths.count == 2)
     }
 
     // A method reference names every parameter and never applies a default, so

@@ -406,22 +406,36 @@ struct OauthTests {
     }
 
     // No corpus case: cancelling has to stop the real wait before the first request.
-    @Test("cancelling a poll during its first wait settles at once")
+    // The poll asks for a minute and the call is given twenty seconds to settle, so
+    // no scheduling delay can end it early or late: a call that settled as
+    // cancelled, having sent nothing, was woken by the cancel, and one that slept
+    // through it sends a request when the wait ends or never settles in time.
+    @Test("cancelling a poll during its first wait settles at once", .timeLimit(.minutes(1)))
     func cancellingAPollStopsItsWait() async throws {
         let stub = OauthStub([.init(status: 400, body: #"{"error":"authorization_pending"}"#)], limit: 1)
-        let oauth = Self.client(stub).oauth
+        let slow = DeviceAuthorization(
+            deviceCode: "mo_dc_x", userCode: "BCDF-GHJK", verificationURI: "https://app.example.test/device",
+            expiresIn: 900, interval: 60,
+        )
+        var oauth = Self.client(stub).oauth
+        let realSleep = oauth.sleep
+        let (waited, entered) = AsyncStream.makeStream(of: Duration.self)
+        oauth.sleep = { wait in
+            entered.yield(wait)
+            try await realSleep(wait)
+        }
+        let polling = oauth
 
-        let started = ContinuousClock.now
-        let call = Task { try await oauth.pollDeviceToken(Self.device, clientID: "vpndetection-cli") }
-        try await Task.sleep(for: .milliseconds(100))
+        let call = Task { try await polling.pollDeviceToken(slow, clientID: "vpndetection-cli") }
+        let wait = await waited.first { _ in true }
         call.cancel()
-        let outcome = await settle(stub, within: .seconds(3)) { try await call.value }
+        let outcome = await settle(stub, within: .seconds(20)) { try await call.value }
 
+        #expect(wait == .seconds(60))
         guard case .failure(let error)? = outcome, error is CancellationError else {
             Issue.record("settled with \(String(describing: outcome)), want CancellationError")
             return
         }
-        #expect(ContinuousClock.now - started < .seconds(1))
         #expect(stub.requests.isEmpty)
     }
 

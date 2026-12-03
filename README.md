@@ -354,6 +354,8 @@ let client = VPNDetectionClient(options: .init(transport: URLSessionTransport())
 
 One thing to know if you do: the download endpoint answers `302`, and the library follows that redirect itself as a second request rather than letting the transport do it, so a transport that follows redirects would read a whole database into memory before the library ever saw the link. Configure yours not to. The library refuses such a response rather than reading it, but the transfer has already started by then.
 
+Every request, object storage's included, names the library in its `User-Agent` (`vpndetection-swift/6.0.0`), set before it reaches your transport, so a transport that wraps another can put its own name first.
+
 ## Other Libraries
 
 There are official VPNDetection client libraries available for many languages including PHP, Python, Go, Java, Ruby, and many popular frameworks such as Django, Rails, and Laravel. See our GitHub at https://github.com/vpndetection-io for more.

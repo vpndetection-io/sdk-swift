@@ -2,6 +2,17 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.1.0 - 2026-12-03
+
+### Features
+
+- Name the SDK and its version in every request's User-Agent ([`0f84974`](https://github.com/vpndetection-io/sdk-swift/commit/0f849743e4cc030384914006851ca1a44d281d4b))
+
+### Fixes
+
+- Carry the status of a 2xx other than a call's own 200 ([`f908560`](https://github.com/vpndetection-io/sdk-swift/commit/f90856075fb410fde4547ad2f5693e370d550783))
+- Re-pin the spec to 2026.11.30: the identity's credential and the member list, and the cap's wording ([`c377833`](https://github.com/vpndetection-io/sdk-swift/commit/c37783347e39472518b52f270d331b87dc2bcf1a))
+
 ## 6.0.0 - 2026-11-29
 
 ### Breaking changes

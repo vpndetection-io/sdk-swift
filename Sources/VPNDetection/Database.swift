@@ -37,10 +37,14 @@ public struct DatabaseAPI: Sendable {
         try await withRetry(retries) {
             try await withDeadline(timeout ?? self.timeout) {
                 let output = try await api.listDatabases()
-                guard case .ok(let ok) = output else {
+                switch output {
+                case .ok(let ok):
+                    return try ok.body.json.databases.map(Database.init)
+                case .undocumented(let status, _):
+                    throw VPNDetectionError.undocumented(status: status)
+                default:
                     throw unexpected(output)
                 }
-                return try ok.body.json.databases.map(Database.init)
             }
         }
     }
@@ -53,10 +57,14 @@ public struct DatabaseAPI: Sendable {
         try await withRetry(retries) {
             try await withDeadline(timeout ?? self.timeout) {
                 let output = try await api.databaseMetadata(query: .init(id: id))
-                guard case .ok(let ok) = output else {
+                switch output {
+                case .ok(let ok):
+                    return try DatabaseMetadata(ok.body.json)
+                case .undocumented(let status, _):
+                    throw VPNDetectionError.undocumented(status: status)
+                default:
                     throw unexpected(output)
                 }
-                return try DatabaseMetadata(ok.body.json)
             }
         }
     }
@@ -78,10 +86,14 @@ public struct DatabaseAPI: Sendable {
                 let output = try await api.databaseChecksum(
                     query: .init(id: id, format: format.rawValue),
                 )
-                guard case .ok(let ok) = output else {
+                switch output {
+                case .ok(let ok):
+                    return DbChecksums(try ok.body.json.checksums)
+                case .undocumented(let status, _):
+                    throw VPNDetectionError.undocumented(status: status)
+                default:
                     throw unexpected(output)
                 }
-                return DbChecksums(try ok.body.json.checksums)
             }
         }
     }
@@ -94,10 +106,14 @@ public struct DatabaseAPI: Sendable {
         try await withRetry(retries) {
             try await withDeadline(timeout ?? self.timeout) {
                 let output = try await api.listDownloads(query: .init(limit: limit))
-                guard case .ok(let ok) = output else {
+                switch output {
+                case .ok(let ok):
+                    return try ok.body.json.downloads.map(Download.init)
+                case .undocumented(let status, _):
+                    throw VPNDetectionError.undocumented(status: status)
+                default:
                     throw unexpected(output)
                 }
-                return try ok.body.json.downloads.map(Download.init)
             }
         }
     }

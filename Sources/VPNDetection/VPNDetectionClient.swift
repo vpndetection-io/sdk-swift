@@ -186,12 +186,14 @@ public struct VPNDetectionClient: Sendable {
         try await withRetry(retries ?? self.retries) {
             try await withDeadline(timeout ?? self.timeout) {
                 let output = try await api.lookupIp(path: .init(ip: ip), query: .init(userAgent: userAgent))
-                guard case .ok(let ok) = output else {
-                    throw VPNDetectionError(
-                        kind: .serverError, message: "unexpected response: \(output)",
-                    )
+                switch output {
+                case .ok(let ok):
+                    return try LookupResult(ok.body.json)
+                case .undocumented(let status, _):
+                    throw VPNDetectionError.undocumented(status: status)
+                default:
+                    throw VPNDetectionError(kind: .serverError, message: "unexpected response: \(output)")
                 }
-                return try LookupResult(ok.body.json)
             }
         }
     }
@@ -235,12 +237,14 @@ public struct VPNDetectionClient: Sendable {
         let result = try await withRetry(retries ?? self.retries) {
             try await withDeadline(timeout ?? self.timeout) {
                 let output = try await api.lookupMyIp(query: .init(userAgent: userAgent))
-                guard case .ok(let ok) = output else {
-                    throw VPNDetectionError(
-                        kind: .serverError, message: "unexpected response: \(output)",
-                    )
+                switch output {
+                case .ok(let ok):
+                    return try LookupResult(ok.body.json)
+                case .undocumented(let status, _):
+                    throw VPNDetectionError.undocumented(status: status)
+                default:
+                    throw VPNDetectionError(kind: .serverError, message: "unexpected response: \(output)")
                 }
-                return try LookupResult(ok.body.json)
             }
         }
         return try raising(result)
@@ -278,12 +282,14 @@ public struct VPNDetectionClient: Sendable {
         return try await withRetry(retries ?? self.retries) {
             try await withDeadline(timeout ?? self.timeout) {
                 let output = try await api.myEntitlement()
-                guard case .ok(let ok) = output else {
-                    throw VPNDetectionError(
-                        kind: .serverError, message: "unexpected response: \(output)",
-                    )
+                switch output {
+                case .ok(let ok):
+                    return try Entitlement(ok.body.json)
+                case .undocumented(let status, _):
+                    throw VPNDetectionError.undocumented(status: status)
+                default:
+                    throw VPNDetectionError(kind: .serverError, message: "unexpected response: \(output)")
                 }
-                return try Entitlement(ok.body.json)
             }
         }
     }

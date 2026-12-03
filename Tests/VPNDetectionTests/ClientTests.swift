@@ -271,6 +271,34 @@ struct ClientTests {
         }
     }
 
+    // Through 6.0.0 a 2xx other than the call's own 200 was retried as an
+    // answer it cannot read, but carried no status, so a caller could not tell
+    // which response it was.
+    @Test("a 2xx other than the call's own is a retried server error carrying that status")
+    func anotherTwoHundredCarriesItsStatus() async throws {
+        let answer = Data(#"{"ip":"1.1.1.1","is_vpn":false}"#.utf8)
+        let calls: [(String, @Sendable (VPNDetectionClient) async throws -> Void)] = [
+            ("1.1.1.1", { _ = try await $0.lookup("1.1.1.1") }),
+            ("myip", { _ = try await $0.myIP() }),
+            ("/api/v1/entitlement", { _ = try await $0.myEntitlement() }),
+            ("/api/v1/database/list", { _ = try await $0.database.list() }),
+            ("/api/v1/database/metadata", { _ = try await $0.database.metadata(id: "vpn_ip_v1") }),
+            ("/api/v1/database/checksum", { _ = try await $0.database.checksums(id: "vpn_ip_v1", format: .csvgz) }),
+            ("/api/v1/database/downloads", { _ = try await $0.database.downloads() }),
+        ]
+        for (route, call) in calls {
+            for status in [201, 203, 204, 206] {
+                let stub = StubTransport([route: .init(status: status, body: status == 204 ? nil : answer)])
+                let failure = await #expect(throws: VPNDetectionError.self, "\(route) \(status)") {
+                    try await call(client(stub, apiKey: "key", cache: nil, retries: 1))
+                }
+                #expect(failure?.kind == .serverError, "\(route) \(status)")
+                #expect(failure?.status == status, "\(route) \(status)")
+                await #expect(stub.callCount == 2, "\(route) \(status)")
+            }
+        }
+    }
+
     // Through 5.1.0 the AS's country and RPKI status were read as optional, so
     // an answer without them came back as one.
     @Test("an AS without its country or RPKI status is a retried server error")

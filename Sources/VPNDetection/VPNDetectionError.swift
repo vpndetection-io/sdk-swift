@@ -125,6 +125,16 @@ extension VPNDetectionError {
         )
     }
 
+    /// A response the call's generated output documents no case for, such as a
+    /// 2xx other than the one the call answers with: the error middleware lets
+    /// every 2xx through, so it is read as the server's fault, retried and
+    /// carrying its status, as an answer the call cannot read is.
+    static func undocumented(status: Int) -> VPNDetectionError {
+        VPNDetectionError(
+            kind: .serverError, message: "the API answered \(status), which is not this call's answer", status: status,
+        )
+    }
+
     /// A 200 the generated decoder read, holding a value the spec does not
     /// allow: retried like any other answer the call cannot read.
     static func unreadable(_ detail: String) -> VPNDetectionError {

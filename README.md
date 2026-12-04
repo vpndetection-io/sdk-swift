@@ -30,12 +30,14 @@ Requires Swift 6.1 or newer, and macOS 13, iOS 16, tvOS 16, watchOS 9 or visionO
 
 ## Usage
 
-**No API key needed to try.** The free plan answers each address's first lookups of the day without one. A free API key answers your organization's first lookups each day with every field, and the basics after, which a lookup raises as `quotaExceeded` ([below](#when-your-allowance-is-used)). The basics are `ip`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status. The Data plan answers every field on every lookup.
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status. Past the quota, each lookup throws `quotaExceeded` until the quota resets ([Errors](#errors)). The Data plan answers every field, at the volume you need ([pricing](https://vpndetection.io/pricing)).
 
 ```swift
+import Foundation
 import VPNDetection
 
-let client = VPNDetectionClient()
+let key = ProcessInfo.processInfo.environment["VPNDETECTION_API_KEY"]!
+let client = VPNDetectionClient(apiKey: key)
 
 do {
     let result = try await client.lookup("45.83.91.1")
@@ -43,18 +45,16 @@ do {
     print(result.location?.country)     // the ISO 3166 country code
     print(result.asn?.name)             // who runs the announcing network
 } catch let error as VPNDetectionError where error.kind == .quotaExceeded {
-    // The allowance is used: error.result has the basics, and nothing else was lost.
-    print(error.result?.location?.country)
+    // The quota is spent: every lookup throws this until the quota resets.
+    print(error.message)
 }
 ```
 
-### With an API key
+### On the Data plan
 
-A paid plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags as well, and the provider (its ID and its name), confidence and last-seen detail behind each flag; `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, with the detail behind each (`web` is a list, a row per port that answered); `is_bot`, whether an automated client, such as a crawler, uses the address, and `bot`, the detail behind it: whose bot it is, the bots it serves and what they do, and whether its operator vouches for the address; the `type` of the AS (`asn.type`); `user_agent`, when you send the user agent of the request you are deciding on ([below](#a-visitors-user-agent)); the `company` using the address and its `abuse` contact; and `location` down to the city, postal code and coordinates. Its quotas differ only in how many lookups they include, and a free account tries every field. Create a key in the [console](https://app.vpndetection.io), then pass it in:
+The Data plan answers every field: `is_hosting`, `is_cdn` and the four proxy flags as well, and the provider (its ID and its name), confidence and last-seen detail behind each flag; `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, with the detail behind each (`web` is a list, a row per port that answered); `is_bot`, whether an automated client, such as a crawler, uses the address, and `bot`, the detail behind it: whose bot it is, the bots it serves and what they do, and whether its operator vouches for the address; the `type` of the AS (`asn.type`); `user_agent`, when you send the user agent of the request you are deciding on ([below](#a-visitors-user-agent)); the `company` using the address and its `abuse` contact; and `location` down to the city, postal code and coordinates. Paid plans differ by quota alone. A lookup throws `quotaExceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([Errors](#errors)):
 
 ```swift
-let client = VPNDetectionClient(apiKey: ProcessInfo.processInfo.environment["VPNDETECTION_API_KEY"]!)
-
 let result = try await client.lookup("45.83.91.1")
 print(result.isVpn == true)         // true
 print(result.isHosting)             // Optional(true), on a paid plan
@@ -74,7 +74,7 @@ let result = try await client.myIP()
 print(result.ip)   // the address we saw this call come from
 ```
 
-Same answer `lookup` would give for that address, and the same cost against your allowance. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
+Same answer `lookup` would give for that address, and the same cost against your organization's quota. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
 
 ### A visitor's user agent
 
@@ -104,10 +104,10 @@ let acct = try await client.myEntitlement()
 print(acct.plan.name)         // Data, what to show
 print(acct.plan.key)          // data_4, what to compare against
 print(acct.usage.requests)    // 580
-print(acct.usage.windowEnd)   // when the allowance resets
+print(acct.usage.windowEnd)   // when the quota resets
 ```
 
-Usage counts against the anniversary of your subscription on a paid plan, not the calendar month and not the billing period, and against the UTC day's lookups answered with every field on the free plan; it is the same number a lookup is gated on. `hardLimit` is `nil` on an uncapped plan, which is not the same as zero.
+Usage counts against your organization's quota, from `windowStart` to `windowEnd`: the same number a lookup is gated on. `hardLimit` is where answers stop (on the free plan, the quota); `nil` means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
 
 Show `plan.name` and compare against `plan.key`: a plan's name can change, and its key never does.
 
@@ -128,7 +128,7 @@ for (ip, outcome) in results {
 }
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An entry past your allowance is `quotaExceeded` with its answer as `result`, as a lookup of it is, and the rest of the batch is answered. `results["8.8.8.8"]` gets one back on its own, and `results.keys` is the order you passed in.
+Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address the API answers with a `429` carries its own `quotaExceeded`, and the rest of the batch is answered. An answer whose `capReached` is true (if one ever arrives) is that address's `quotaExceeded` with the answer as its `result`, as a lookup of it is. `results["8.8.8.8"]` gets one back on its own, and `results.keys` is the order you passed in.
 
 How many chunks are in flight at once, how many times a failed chunk is retried, and how long each attempt at a chunk may take, are configurable per call:
 
@@ -141,7 +141,7 @@ let results = try await client.lookupBatch(manyIps, options: .init(concurrency: 
 Answers are cached by default, so repeat lookups of the same address are free:
 
 ```swift
-let client = VPNDetectionClient()
+let client = VPNDetectionClient(apiKey: key)
 
 let result = try await client.lookup("45.83.91.1")
 print(result.isVpn == true)    // true, API request
@@ -153,11 +153,11 @@ print(result2.isVpn == true)   // true, no API request, result was cached
 You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it:
 
 ```swift
-let client = VPNDetectionClient(options: .init(cache: .init(maxEntries: 50_000, ttl: .seconds(6 * 3600))))
-let clientNoCache = VPNDetectionClient(options: .init(cache: nil))
+let client = VPNDetectionClient(options: .init(apiKey: key, cache: .init(maxEntries: 50_000, ttl: .seconds(6 * 3600))))
+let clientNoCache = VPNDetectionClient(options: .init(apiKey: key, cache: nil))
 ```
 
-An answer with `capReached` true is cached for a minute at most, so a change to your day's allowance, plan or cap reaches you within a minute, and each lookup it serves raises `quotaExceeded` again.
+An answer with `capReached` true (if one ever arrives) is cached for a minute at most, so a change to your quota, plan or cap reaches you within a minute, and each lookup it serves raises `quotaExceeded` again.
 
 ### Private and reserved addresses
 
@@ -198,7 +198,7 @@ do {
 
 `kind` is one of `badRequest`, `unauthorized`, `forbidden`, `rateLimited`, `quotaExceeded`, `serverError` or `network`.
 
-Note that `rateLimited` and `quotaExceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota needs your allowance raised or the window to roll over. The library retries rate limits for you, but not if your quota is exceeded. A `429` without `Retry-After` is a lookup with no API key past its address's allowance for the day: it arrives as `quotaExceeded`, is sent once, and carries the API's own message, which says where to get a free key.
+Note that `rateLimited` and `quotaExceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota lasts until the quota resets. The library retries rate limits for you, but not if your quota is exceeded. A `429` without `Retry-After` is a spent quota, or a paid key's overage cap reached: it arrives as `quotaExceeded`, is sent once, and carries the API's own message.
 
 Each attempt is abandoned after 30 seconds by default (`timeout` on the options), which fails as a retryable `network` error. One call can set its own, longer or shorter - `lookup`, `myIP`, `myEntitlement`, a batch, every `oauth` method, and from 4.3.0 every `client.database` call but the transfers:
 
@@ -253,7 +253,7 @@ The transfers deliberately take none, so there is nothing to pass and a call tha
 A program running on the person's own machine can let them sign in with a browser and pick one of their API keys, instead of asking them to paste it:
 
 ```swift
-let client = VPNDetectionClient()
+let client = VPNDetectionClient(apiKey: key)
 
 let device = try await client.oauth.deviceAuthorization(
     clientID: "your-client-id", scope: "account.read apikeys.read apikeys.reveal",
@@ -264,7 +264,7 @@ let token = try await client.oauth.pollDeviceToken(device, clientID: "your-clien
 guard let apikey = token.apikey else {
     fatalError("no API key came back: none was picked, or it can't be shown again")
 }
-let keyed = VPNDetectionClient(apiKey: apikey)
+let picked = VPNDetectionClient(apiKey: apikey)
 ```
 
 A denied sign-in throws `OauthError.accessDenied` and a code that ran out `OauthError.expiredToken`. `client.oauth.revoke(refreshToken, clientID: "your-client-id")` signs the machine out again. Only a client we registered, such as our CLI, can use the device flow: an app of your own signs people in with the authorization code flow below.
@@ -274,7 +274,7 @@ A denied sign-in throws `OauthError.accessDenied` and a code that ran out `Oauth
 An app that can take a browser redirect signs the person in there instead, with a PKCE pair made for that one sign-in:
 
 ```swift
-let client = VPNDetectionClient()
+let client = VPNDetectionClient(apiKey: key)
 let redirectURI = "http://127.0.0.1:8765/callback"
 let pkce = client.oauth.createPkce()
 
@@ -295,7 +295,7 @@ Check that `state` came back as you sent it before you exchange `code`, which wo
 An app with no client ID, and no client metadata document to use as one, registers itself, then signs in with the `clientID` it gets back as the client ID for `authorizationURL` and `exchangeAuthorizationCode`:
 
 ```swift
-let client = VPNDetectionClient()
+let client = VPNDetectionClient(apiKey: key)
 let registration = try await client.oauth.register(
     redirectURIs: ["http://127.0.0.1:8765/callback"], clientName: "Your App")
 ```
@@ -304,30 +304,30 @@ Each redirect URI must be https on a public host name, or http on a loopback add
 
 ### Absent is not false
 
-The free plan leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, of the detail behind each flag it answers only Tor's and relay's, and it leaves out `company`, `abuse` and the finer `location` members, from `region` down. Every member but `ip` is `Optional`, where `nil` means "not in your plan, or not in this answer" rather than "checked, and no". That includes `isVpn`, which an answer past your allowance leaves out, and the AS's `type`, a paid plan's member of an `Asn`: both read `nil` there, never `false` or an empty string.
+A free key leaves out `isHosting`, `isCdn`, the four proxy flags, `isBot` and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, of the detail behind each flag it answers only Tor's and relay's, and it leaves out `company`, `abuse` and the finer `location` members, from `region` down. Every member but `ip` is `Optional`, where `nil` means "not in your plan, or not in this answer" rather than "checked, and no". That includes `isVpn`, which reads `nil` in an answer that leaves it out, and the AS's `type`, a paid plan's member of an `Asn`: both read `nil` there, never `false` or an empty string.
 
 ```swift
 result.isHosting ?? false    // when you only want the flag
 result.isHosting == nil      // on the free plan: not in your plan
 result.location?.city == nil // on the free plan: not in your plan either
-result.isVpn == nil          // the basics of a capped answer: not in this answer
+result.isVpn == nil          // an answer that leaves it out: not in this answer
 ```
 
-### When your allowance is used
+### A capped answer
 
-Every answer to a key carries `capReached`: `false` while the answer has every field, `true` once your organization's allowance is used (a free key's full answers for the UTC day, a paid key's quota or overage cap) and the answer has the basics. A lookup, `myIP` with a key and each batch entry throw `quotaExceeded` for it, never retried, with status 200 and the answer as the error's `result`, so a call can no longer carry on without the fields it was built on:
+A key whose organization has spent its quota is refused with a `429`, which throws `quotaExceeded` until the quota resets ([Errors](#errors)). If an answer ever carries `capReached` true, the library does not let it run on unseen either: a lookup, `myIP` and each batch entry throw `quotaExceeded` for it, never retried, with status 200 and the answer as the error's `result`, so a call can no longer carry on without the fields it was built on:
 
 ```swift
 do {
     let result = try await client.lookup("146.70.116.130")
-    // Every field.
+    // The answer.
 } catch let error as VPNDetectionError where error.kind == .quotaExceeded && error.status == 200 {
-    // The organization's lookups with every field are used; this answer has the basics.
-    let basics = error.result
+    // The answer carried capReached: it is the error's result.
+    let capped = error.result
 }
 ```
 
-No option turns it off, and catching the error is the one way to carry on. A bogon and a lookup without a key never raise it: a keyless address past its day's allowance is a `quotaExceeded` with status 429 and no `result`. The answer is cached for a minute and each lookup it serves raises again.
+No option turns it off, and catching the error is the one way to carry on. A bogon never raises it, and a `quotaExceeded` with status 429 carries no `result`. Such an answer is cached for a minute and each lookup it serves raises again.
 
 ### A value the API adds
 

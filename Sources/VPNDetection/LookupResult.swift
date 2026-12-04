@@ -14,15 +14,15 @@
 /// every one of its keys.
 ///
 /// An answer with ``capReached`` true is never returned by a call: it is the
-/// ``VPNDetectionError/result`` of a thrown `quotaExceeded`, holding the basics.
+/// ``VPNDetectionError/result`` of a thrown `quotaExceeded`.
 public struct LookupResult: Sendable, Hashable {
     /// The address that was looked up, normalized.
     public let ip: String
-    /// Whether the address is VPN infrastructure. Every plan includes this, with
-    /// one exception: it is absent from an answer with ``capReached`` true,
-    /// which a call raises as ``VPNDetectionErrorKind/quotaExceeded`` and carries
-    /// as the error's ``VPNDetectionError/result``. `nil` there means "not in
-    /// this answer", never "not a VPN".
+    /// Whether the address is VPN infrastructure. Every plan includes this.
+    /// `nil` means "not in this answer", never "not a VPN", as in an answer with
+    /// ``capReached`` true, which a call raises as
+    /// ``VPNDetectionErrorKind/quotaExceeded`` and carries as the error's
+    /// ``VPNDetectionError/result``.
     public let isVpn: Bool?
     /// Whether the address is reserved space (private, loopback, documentation and
     /// the like), which this package answers locally without a request. A served
@@ -40,8 +40,7 @@ public struct LookupResult: Sendable, Hashable {
     /// address or sends its traffic out from it. On a paid plan.
     public let isPubproxy: Bool?
     /// Whether the address is announced from many places at once, as a public
-    /// DNS resolver's or a CDN's edge is. Every answer carries it, with or
-    /// without a key.
+    /// DNS resolver's or a CDN's edge is. Every answer carries it.
     public let isAnycast: Bool?
     /// Whether the address is a mobile carrier's, where many phones can share
     /// one address. On a paid plan.
@@ -94,31 +93,28 @@ public struct LookupResult: Sendable, Hashable {
     /// its operator vouches for the address. Empty when it is false. On a paid
     /// plan.
     public let bot: BotDetail?
-    /// Where the address is. Every answer carries it, with or without a key; its
-    /// finer members, from the region down, on a paid plan.
+    /// Where the address is. Every answer carries it; its finer members, from
+    /// the region down, on a paid plan.
     public let location: Location?
-    /// The AS announcing the address. Every answer carries it, with or without
-    /// a key; its `type` is a paid plan's.
+    /// The AS announcing the address. Every answer carries it; its `type` is a
+    /// paid plan's.
     public let asn: Asn?
     /// Who uses the address. On a paid plan.
     public let company: Company?
     /// The name the address's reverse DNS (PTR) record points to, or an empty
-    /// string when it has none. Every answer carries it, with or without a key.
+    /// string when it has none. Every answer carries it.
     public let hostname: String?
     /// Where to report abuse from the address. On a paid plan.
     public let abuse: AbuseContact?
     /// The agent the lookup's `userAgent` names and whether this address bears
-    /// it out, when one was sent, on a paid plan or a free key's full answers.
+    /// it out, when one was sent, on a paid plan.
     /// `nil` when none was, and on a bogon, which is answered locally.
     public let userAgent: UserAgentVerdict?
-    /// On every answer to a key, and on no other: `false` while the answer has
-    /// every field, `true` once the organization's allowance is used (a free
-    /// key's full answers for the UTC day, a paid key's quota or overage cap)
-    /// and the answer has the basics, without ``isVpn``. A call never returns
-    /// one that is `true`: it throws ``VPNDetectionErrorKind/quotaExceeded``
-    /// carrying the answer as ``VPNDetectionError/result``. Lookups answered
-    /// past a paid key's cap are not billed; raising or removing the cap in
-    /// Billing turns it `false` again.
+    /// `false` on an answer: a key past its organization's quota, or a paid
+    /// key's overage cap, is refused with a `429` rather than answered. A call
+    /// never returns an answer where it is `true`: it throws
+    /// ``VPNDetectionErrorKind/quotaExceeded`` carrying the answer as
+    /// ``VPNDetectionError/result``.
     public let capReached: Bool?
 }
 
@@ -817,7 +813,8 @@ extension Asn {
 /// answer missing one, or carrying a null, is refused; the public `Asn` keeps
 /// `country` and `rpkiStatus` optional because 5.1.0 shipped them that way.
 ///
-/// `type` is the exception: a paid plan's member, left out of a basics answer.
+/// `type` is the exception: a paid plan's member, left out of the other plans'
+/// answers.
 /// The public `Asn.type` is `nil` there, while one that carries it is read as
 /// served and a `null` or another JSON type is refused as before.
 struct WireAsn: Codable, Hashable, Sendable {

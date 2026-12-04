@@ -16,8 +16,8 @@ public struct VPNDetectionError: Error, Sendable, Hashable {
     public let status: Int?
     /// The server-supplied wait, taken from `Retry-After`.
     public let retryAfter: Duration?
-    /// The answer a capped lookup came back with, the basics: its
-    /// ``LookupResult/capReached`` is `true` and its ``LookupResult/isVpn`` is
+    /// The answer a capped lookup came back with: its
+    /// ``LookupResult/capReached`` is `true`, and a member it leaves out reads
     /// `nil`. Catching the error is the one way to carry on with it. `nil` on
     /// every other failure.
     public let result: LookupResult?
@@ -47,7 +47,7 @@ public struct VPNDetectionError: Error, Sendable, Hashable {
 /// ``rateLimited`` and ``quotaExceeded`` both arrive as HTTP 429 and are NOT the
 /// same thing. A rate limit is the API protecting itself and carries
 /// `Retry-After`; retrying works. A spent quota carries no such header and
-/// retrying will not help until the window rolls over or the limit is raised.
+/// retrying will not help until the quota resets or the overage cap is raised.
 /// The header is the only thing that distinguishes them.
 public enum VPNDetectionErrorKind: String, Sendable, Hashable, CaseIterable {
     case badRequest = "bad_request"
@@ -86,7 +86,7 @@ extension VPNDetectionError {
         let retryAfter = parseRetryAfter(headers[.retryAfter])
 
         if status == 429 {
-            // Present means transient, absent means an allowance is spent.
+            // Present means transient, absent means a quota is spent.
             // Nothing else in the response separates the two.
             guard let retryAfter else {
                 return VPNDetectionError(kind: .quotaExceeded, message: message, status: status)
@@ -107,16 +107,15 @@ extension VPNDetectionError {
 
     /// A per-entry failure inside a successful batch: the status the single
     /// lookup would have answered, and its message, with no headers at all - so
-    /// a 429 here is a spent allowance, which is the only kind the API puts in
+    /// a 429 here is a spent quota, which is the only kind the API puts in
     /// an entry.
     static func fromEntry(status: Int, message: String) -> VPNDetectionError {
         from(status: status, headers: HTTPFields(), body: [], fallback: message)
     }
 
-    /// An answer with `cap_reached` true: the organization's lookups with every
-    /// field are used, so the answer has the basics. Never retried, and carrying
-    /// the answer so a catch still has them. A bogon and an answer to no key never
-    /// carry the flag.
+    /// An answer with `cap_reached` true: the organization's quota is used.
+    /// Never retried, and carrying the answer so a catch still has it. A bogon
+    /// never carries the flag.
     static func capped(_ result: LookupResult) -> VPNDetectionError {
         VPNDetectionError(
             kind: .quotaExceeded,
@@ -196,7 +195,7 @@ private struct ErrorEnvelope: Decodable {
 ///
 /// Anything else - a sign, a fraction, a word, a zone other than GMT, a date
 /// naming a day that does not exist - is no wait at all, and so is a count past
-/// `Int.max`, which makes its 429 a spent allowance rather than a throttle.
+/// `Int.max`, which makes its 429 a spent quota rather than a throttle.
 func parseRetryAfter(_ value: String?) -> Duration? {
     guard let text = value?.trimmingCharacters(in: .whitespaces), !text.isEmpty else {
         return nil

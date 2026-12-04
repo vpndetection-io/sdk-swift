@@ -15,10 +15,10 @@ import OpenAPIRuntime
 /// instead, with a pair from ``createPkce()``, and trades the code the redirect
 /// brings back in ``exchangeAuthorizationCode(_:clientID:codeVerifier:redirectURI:timeout:)``.
 ///
-/// No request here carries the client's API key, and none needs one: build the
-/// client without a key to sign someone in. A client ID is issued on request
-/// through support@vpndetection.io, or for the authorization code flow is the
-/// https URL of a client metadata document the app serves.
+/// No request here carries the client's API key, and none needs one. A client
+/// ID is issued on request through support@vpndetection.io, or for the
+/// authorization code flow is the https URL of a client metadata document the
+/// app serves.
 ///
 /// Every request goes straight to the transport rather than through the
 /// generated client, whose middleware presents the key and classifies an error

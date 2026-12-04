@@ -47,27 +47,23 @@ struct LookupTests {
         assertServedByTier(try await Answers.shared.fixture(for: .free))
     }
 
-    // Whole while the organization's lookups of the UTC day last, and the basics
-    // after, which the lookup raises as `quotaExceeded` carrying them. Either is a
-    // pass, so no fixed field set is asserted, only the relation `cap_reached` names.
-    @Test("a free-plan key's answer is every field, or a raised quota_exceeded with the basics", Tier.free.needsKey)
-    func freeAnswerIsWholeOrRaisedWithTheBasics() async throws {
+    // The core answer on the organization's quota, and no paid field, ever. A spent
+    // quota is a `429` that throws, which fails the fixture itself, so what reaches
+    // here is an answer, and no fixed field set is asserted beyond the relation
+    // the plan names: `is_vpn` in, every paid member out.
+    @Test("a free-plan key's answer is the core answer, with no paid field", Tier.free.needsKey)
+    func freeAnswerIsTheCoreAnswer() async throws {
         let fixture = try await Answers.shared.fixture(for: .free)
         let result = fixture.result
 
-        if let error = fixture.raised {
-            #expect(error.kind == .quotaExceeded, "a capped answer raises quota_exceeded")
-            #expect(error.status == 200 && !error.isRetryable, "a capped answer is a 200, never retried")
-            #expect(result.capReached == true, "the raised answer says it is capped")
-            #expect(result.servedFields.contains("is_vpn") == false, "the basics carry no is_vpn")
-            #expect(result.isVpn == nil, "an is_vpn left out reads nil")
-            #expect(result.isHosting == nil, "the basics carry no paid flag")
-            #expect(result.asn?.type == nil, "the basics carry no AS type")
-        } else {
-            #expect(result.capReached == false, "a returned answer is not capped")
-            #expect(result.servedFields.contains("is_vpn"), "a full answer carries is_vpn")
-            #expect(result.isHosting != nil, "a full answer carries the paid flags")
-        }
+        #expect(fixture.raised == nil, "a key within its quota is answered, never raised")
+        #expect(result.capReached != true, "a returned answer is not capped")
+        #expect(result.servedFields.contains("is_vpn"), "the core answer carries is_vpn")
+        #expect(result.isHosting == nil, "a free key's answer carries no paid flag")
+        #expect(result.isBot == nil, "a free key's answer carries no paid flag")
+        #expect(result.location?.city == nil, "a free key's answer carries no city")
+        #expect(result.company == nil, "a free key's answer carries no company")
+        #expect(result.asn?.type == nil, "a free key's answer carries no AS type")
     }
 
     @Test("a starter key reaches the wire and its answer keeps the shape", Tier.starter.needsKey)

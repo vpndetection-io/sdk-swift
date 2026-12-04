@@ -208,9 +208,8 @@ struct ErrorMiddleware: ClientMiddleware {
 
 /// Refuses a lookup answer whose `is_vpn` is a served null.
 ///
-/// `is_vpn` is optional in the spec, since a free key's answer past its
-/// organization's full answers for the day leaves it out, and the generated
-/// reader takes a null for an optional member as an absent one. A null is a
+/// `is_vpn` is optional in the spec, which requires `ip` alone, and the
+/// generated reader takes a null for an optional member as an absent one. A null is a
 /// member present and wrong, as a number or a string is, so it fails here as
 /// they do in the reader: a retried server error carrying the status. Only the
 /// two single lookups pass through; a batch's entries are read in
@@ -314,9 +313,9 @@ struct AuthMiddleware: ClientMiddleware {
 /// Runs an operation, retrying only what is worth retrying.
 ///
 /// A `429` carrying `Retry-After` is a transient rate limit and the header is
-/// the wait; a `429` without one is a spent allowance, and retrying it hammers a
-/// quota that will not recover until its window rolls over. Everything else in
-/// the 4xx range is a client error and is never retried.
+/// the wait; a `429` without one is a spent quota, and retrying it hammers a
+/// quota that will not recover until it resets. Everything else in the 4xx
+/// range is a client error and is never retried.
 func withRetry<T>(_ retries: Int, _ operation: () async throws -> T) async throws -> T {
     var attempt = 0
     while true {

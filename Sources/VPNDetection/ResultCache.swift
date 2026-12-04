@@ -81,7 +81,7 @@ actor ResultCache {
         entries[ip]?.expires
     }
 
-    // A capped answer can change as soon as the organization's day, plan or cap
+    // A capped answer can change as soon as the organization's quota, plan or cap
     // does, so it stays a minute at most rather than the TTL. It is still cached,
     // or a busy process would send every repeat to the API; each hit raises again.
     private func life(of result: LookupResult) -> Duration {

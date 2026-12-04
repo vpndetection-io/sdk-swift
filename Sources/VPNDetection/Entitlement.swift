@@ -58,22 +58,24 @@ public struct Entitlement: Sendable, Hashable {
         }
     }
 
-    /// Consumption against the plan's allowance, in the current window.
+    /// Consumption against the plan's quota, in the current window.
     public struct Usage: Sendable, Hashable {
         /// Requests counted in the current window. The same number a lookup is
         /// gated on, and it can lag by a few seconds.
         public let requests: Int64
         /// What the plan includes. Zero on a plan that includes none.
         public let quota: Int64
-        /// Where full answers stop: past it, a paid key is answered with
-        /// the basics and `capReached` true, uncharged, until the window ends or
-        /// the cap is raised, and a lookup raises ``VPNDetectionErrorKind/quotaExceeded``. `nil` means NEVER, which is the normal
-        /// state of an uncapped paid plan and is not the same as zero. Above
-        /// the quota and below this, requests are served and billed as overage.
+        /// Where the plan's answers stop: past it, a key is refused with a
+        /// `429` without `Retry-After`, uncharged, until the window ends or the
+        /// cap is raised, and a lookup raises ``VPNDetectionErrorKind/quotaExceeded``.
+        /// On the free plan it is the quota. `nil` means NEVER, which is the
+        /// normal state of a paid plan with no overage cap and is not the same
+        /// as zero. Above the quota and below this, requests are served and
+        /// billed as overage.
         public let hardLimit: Int64?
-        /// When the current allowance period began.
+        /// When the current quota's window began.
         public let windowStart: Date
-        /// When the allowance next resets.
+        /// When the quota next resets.
         public let windowEnd: Date
     }
 }

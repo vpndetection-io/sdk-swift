@@ -36,7 +36,7 @@ actor Answers {
 struct Fixture: Sendable {
     let tier: Tier
     /// The answer: what the call returned, or the one its `quotaExceeded` carried
-    /// when the key's organization is past its allowance (`raised` is then set).
+    /// when an answer came back with `cap_reached` (`raised` is then set).
     let result: LookupResult
     /// The error a capped answer raised, if it did.
     let raised: VPNDetectionError?
@@ -53,8 +53,8 @@ private func lookupOnce(_ tier: Tier) async throws -> Fixture {
     do {
         result = try await client.lookup(probe)
     } catch let error as VPNDetectionError {
-        // A key past its allowance raises with the basics as the error's result;
-        // anything else is a failure of the run.
+        // A capped answer raises with itself as the error's result; anything else,
+        // a spent quota's 429 included, is a failure of the run.
         guard error.kind == .quotaExceeded, error.status == 200, let carried = error.result else {
             throw error
         }

@@ -13,7 +13,7 @@ Add the package to your `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/vpndetection-io/sdk-swift.git", from: "6.1.0"),
+    .package(url: "https://github.com/vpndetection-io/sdk-swift.git", from: "6.2.0"),
 ]
 ```
 
@@ -354,7 +354,7 @@ let client = VPNDetectionClient(options: .init(transport: URLSessionTransport())
 
 One thing to know if you do: the download endpoint answers `302`, and the library follows that redirect itself as a second request rather than letting the transport do it, so a transport that follows redirects would read a whole database into memory before the library ever saw the link. Configure yours not to. The library refuses such a response rather than reading it, but the transfer has already started by then.
 
-Every request, object storage's included, names the library in its `User-Agent` (`vpndetection-swift/6.1.0`), set before it reaches your transport, so a transport that wraps another can put its own name first.
+Every request, object storage's included, names the library in its `User-Agent` (`vpndetection-swift/6.2.0`), set before it reaches your transport, so a transport that wraps another can put its own name first.
 
 ## Other Libraries
 

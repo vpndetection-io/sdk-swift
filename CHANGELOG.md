@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.2.0 - 2026-12-05
+
+### Features
+
+- ISP Proxy IP: is_ispproxy and ispproxy on every answer ([`e0cb4a4`](https://github.com/vpndetection-io/sdk-swift/commit/e0cb4a44d988ba1c26578b7c57016b1df701e845))
+
 ## 6.1.0 - 2026-12-03
 
 ### Features

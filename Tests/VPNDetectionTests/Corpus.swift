@@ -278,6 +278,7 @@ enum Wire {
         "is_resproxy": { $0.isResproxy },
         "is_dcproxy": { $0.isDcproxy },
         "is_mobproxy": { $0.isMobproxy },
+        "is_ispproxy": { $0.isIspproxy },
         "is_pubproxy": { $0.isPubproxy },
         "is_anycast": { $0.isAnycast },
         "is_carrier": { $0.isCarrier },
@@ -303,6 +304,7 @@ enum Wire {
         "resproxy": { $0.resproxy.map { .object($0.wireFields) } },
         "dcproxy": { $0.dcproxy.map { .object($0.wireFields) } },
         "mobproxy": { $0.mobproxy.map { .object($0.wireFields) } },
+        "ispproxy": { $0.ispproxy.map { .object($0.wireFields) } },
         "pubproxy": { $0.pubproxy.map { .object($0.wireFields) } },
         "carrier": { $0.carrier.map { .object($0.wireFields) } },
         "satellite": { $0.satellite.map { .object($0.wireFields) } },
@@ -361,6 +363,18 @@ extension ProxyDetail {
         hitsDaysPct.map { fields["hits_days_pct"] = .int($0) }
         providersNum.map { fields["providers_num"] = .int($0) }
         providerName.map { fields["provider_name"] = .string($0) }
+        return fields
+    }
+}
+
+extension IspproxyDetail {
+    var wireFields: [String: JSONValue] {
+        var fields: [String: JSONValue] = [:]
+        provider.map { fields["provider"] = .string($0) }
+        providerName.map { fields["provider_name"] = .string($0) }
+        firstSeen.map { fields["first_seen"] = .string($0) }
+        lastSeen.map { fields["last_seen"] = .string($0) }
+        confidence.map { fields["confidence"] = .string($0) }
         return fields
     }
 }

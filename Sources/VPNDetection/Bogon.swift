@@ -54,6 +54,9 @@ extension LookupResult {
             provider: nil, firstSeen: nil, lastSeen: nil,
             hits: nil, hitsDaysPct: nil, providersNum: nil, providerName: nil,
         )
+        let ispproxy = IspproxyDetail(
+            provider: nil, providerName: nil, firstSeen: nil, lastSeen: nil, confidence: nil,
+        )
         let pubproxy = PubproxyDetail(
             entry: nil, exit: nil, protocols: nil, numPorts: nil, numProxies: nil, lastSeen: nil,
             lastUsable: nil,
@@ -61,11 +64,13 @@ extension LookupResult {
         return LookupResult(
             ip: ip, isVpn: false, isBogon: true,
             isHosting: false, isRelay: false, isTor: false, isCdn: false,
-            isResproxy: false, isDcproxy: false, isMobproxy: false, isPubproxy: false,
+            isResproxy: false, isDcproxy: false, isMobproxy: false, isIspproxy: false,
+            isPubproxy: false,
             isAnycast: false, isCarrier: false, isSatellite: false, isSsh: false, isSmtp: false,
             isWeb: false, isDnsResolver: false, isBittorrent: false, isBot: false,
             vpn: vpn, hosting: classDetail, relay: classDetail, tor: classDetail,
-            cdn: classDetail, resproxy: proxy, dcproxy: proxy, mobproxy: proxy, pubproxy: pubproxy,
+            cdn: classDetail, resproxy: proxy, dcproxy: proxy, mobproxy: proxy, ispproxy: ispproxy,
+            pubproxy: pubproxy,
             carrier: .empty, satellite: .empty, ssh: .empty, smtp: .empty, web: [],
             dnsResolver: .empty, bittorrent: .empty, bot: .empty,
             location: .empty, asn: .empty, company: .empty, hostname: "", abuse: .empty,

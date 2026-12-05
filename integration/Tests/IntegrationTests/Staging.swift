@@ -165,7 +165,8 @@ extension LookupResult {
         let details: [String: Bool] = [
             "vpn": vpn != nil, "hosting": hosting != nil, "relay": relay != nil,
             "tor": tor != nil, "cdn": cdn != nil, "resproxy": resproxy != nil,
-            "dcproxy": dcproxy != nil, "mobproxy": mobproxy != nil, "pubproxy": pubproxy != nil,
+            "dcproxy": dcproxy != nil, "mobproxy": mobproxy != nil, "ispproxy": ispproxy != nil,
+            "pubproxy": pubproxy != nil,
             "carrier": carrier != nil, "satellite": satellite != nil, "ssh": ssh != nil,
             "smtp": smtp != nil, "web": web != nil, "dns_resolver": dnsResolver != nil,
             "bittorrent": bittorrent != nil, "bot": bot != nil, "location": location != nil,
@@ -203,8 +204,9 @@ extension LookupResult {
         [
             "is_hosting": isHosting, "is_relay": isRelay, "is_tor": isTor, "is_cdn": isCdn,
             "is_resproxy": isResproxy, "is_dcproxy": isDcproxy, "is_mobproxy": isMobproxy,
-            "is_pubproxy": isPubproxy, "is_anycast": isAnycast, "is_carrier": isCarrier,
-            "is_satellite": isSatellite, "is_ssh": isSsh, "is_smtp": isSmtp, "is_web": isWeb,
+            "is_ispproxy": isIspproxy, "is_pubproxy": isPubproxy, "is_anycast": isAnycast,
+            "is_carrier": isCarrier, "is_satellite": isSatellite, "is_ssh": isSsh, "is_smtp": isSmtp,
+            "is_web": isWeb,
             "is_dns_resolver": isDnsResolver, "is_bittorrent": isBittorrent, "is_bot": isBot,
         ]
     }
@@ -234,6 +236,7 @@ func assertShape(_ result: LookupResult) {
     assertProxy("resproxy", result.resproxy, flag: result.isResproxy)
     assertProxy("dcproxy", result.dcproxy, flag: result.isDcproxy)
     assertProxy("mobproxy", result.mobproxy, flag: result.isMobproxy)
+    assertIspproxy(result.ispproxy, flag: result.isIspproxy)
 }
 
 private func assertVpn(_ detail: VpnDetail?, flag: Bool?) {
@@ -279,4 +282,20 @@ private func assertProxy(_ name: String, _ detail: ProxyDetail?, flag: Bool?) {
     #expect(detail.hits != nil, "\(name) is populated but carries no hits")
     #expect(detail.hitsDaysPct != nil, "\(name) is populated but carries no hits_days_pct")
     #expect(detail.providersNum != nil, "\(name) is populated but carries no providers_num")
+}
+
+private func assertIspproxy(_ detail: IspproxyDetail?, flag: Bool?) {
+    guard let detail else {
+        return
+    }
+    #expect(flag != nil, "ispproxy is served without is_ispproxy")
+    guard !detail.isEmpty else {
+        #expect(flag == false, "ispproxy is empty, so is_ispproxy must be false")
+        return
+    }
+    #expect(detail.provider != nil, "ispproxy is populated but carries no provider")
+    #expect(detail.providerName != nil, "ispproxy is populated but carries no provider_name")
+    #expect(detail.firstSeen != nil, "ispproxy is populated but carries no first_seen")
+    #expect(detail.lastSeen != nil, "ispproxy is populated but carries no last_seen")
+    #expect(detail.confidence != nil, "ispproxy is populated but carries no confidence")
 }

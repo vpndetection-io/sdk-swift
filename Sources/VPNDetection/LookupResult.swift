@@ -38,7 +38,7 @@ public struct LookupResult: Sendable, Hashable {
     public let isMobproxy: Bool?
     /// Whether the address is one an ISP proxy service sells or runs on: a proxy
     /// server in a datacenter, on address space an internet service provider
-    /// registers or announces. On a paid plan.
+    /// registers or announces, listed in the last 90 days. On a paid plan.
     public let isIspproxy: Bool?
     /// Whether a public proxy, one anyone can connect through, listens on the
     /// address or sends its traffic out from it. On a paid plan.
@@ -189,8 +189,7 @@ public struct ProxyDetail: Sendable, Hashable {
 
 /// The address in ISP Proxy IP: a proxy server in a datacenter, on address space
 /// an internet service provider registers or announces, listed at least once in
-/// the last 90 days. An address no longer listed keeps its flag and the values of
-/// its last day listed, so ``lastSeen`` says how recent they are.
+/// the last 90 days. Its flag turns false 90 days after the last day it was listed.
 ///
 /// It is its own shape: it has none of ``ProxyDetail``'s hit counts.
 public struct IspproxyDetail: Sendable, Hashable {

@@ -40,8 +40,9 @@ public struct LookupResult: Sendable, Hashable {
     /// server in a datacenter, on address space an internet service provider
     /// registers or announces, listed in the last 90 days. On a paid plan.
     public let isIspproxy: Bool?
-    /// Whether a public proxy, one anyone can connect through, listens on the
-    /// address or sends its traffic out from it. On a paid plan.
+    /// Whether a public proxy, one anyone can connect through, was seen
+    /// listening on the address or sending its traffic out from it in the last
+    /// 90 days. On a paid plan.
     public let isPubproxy: Bool?
     /// Whether the address is announced from many places at once, as a public
     /// DNS resolver's or a CDN's edge is. Every answer carries it.

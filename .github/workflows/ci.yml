@@ -34,7 +34,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: swift --version
       # Serial: when other load on the runner starves the suite, the timing
-      # tests' upper bounds overrun, and run alone they hold (about 75 s more).
+      # tests' upper bounds overrun, and run alone they hold (about 95 s more).
       - run: swift test --no-parallel
 
   # `swift build` only ever targets the host, so the declared iOS floor would be

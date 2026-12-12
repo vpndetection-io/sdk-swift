@@ -33,7 +33,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - run: swift --version
-      - run: swift test
+      # Serial: when other load on the runner starves the suite, the timing
+      # tests' upper bounds overrun, and run alone they hold (about 75 s more).
+      - run: swift test --no-parallel
 
   # `swift build` only ever targets the host, so the declared iOS floor would be
   # a claim nothing checks. This compiles the library for it.

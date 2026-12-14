@@ -207,8 +207,9 @@ public struct IspproxyDetail: Sendable, Hashable {
     public let lastSeen: String?
     /// How strongly the address is known to be an ISP proxy: `high` where a proxy
     /// service is known to sell or run it, `medium` where it runs as a proxy
-    /// server whose seller is not known, `low` where it shares a leased block with
-    /// such addresses. A value the API adds is handed back as served.
+    /// server that no proxy service is confirmed to sell (`provider`, where set,
+    /// names the likely one), `low` where it shares a leased block with such
+    /// addresses. A value the API adds is handed back as served.
     public let confidence: String?
 
     public var isEmpty: Bool {

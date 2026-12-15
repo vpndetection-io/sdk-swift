@@ -101,8 +101,8 @@ An answer is cached per address and user agent, so the same address with another
 
 ```swift
 let acct = try await client.myEntitlement()
-print(acct.plan.name)         // Data, what to show
-print(acct.plan.key)          // data_4, what to compare against
+print(acct.plan.name)         // the plan's name, what to show
+print(acct.plan.key)          // the plan's key, what to compare against
 print(acct.usage.requests)    // 580
 print(acct.usage.windowEnd)   // when the quota resets
 ```

@@ -30,7 +30,7 @@ Requires Swift 6.1 or newer, and macOS 13, iOS 16, tvOS 16, watchOS 9 or visionO
 
 ## Usage
 
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status. Past the quota, each lookup throws `quotaExceeded` until the quota resets ([Errors](#errors)). The Data plan answers every field, at the volume you need ([pricing](https://vpndetection.io/pricing)).
+**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io) and pass it in. A free key answers the core answer on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status. Past the quota, each lookup throws `quotaExceeded` until the quota resets ([Errors](#errors)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing)).
 
 ```swift
 import Foundation
@@ -50,15 +50,15 @@ do {
 }
 ```
 
-### On the Data plan
+### On a paid plan
 
-The Data plan answers every field: `is_hosting`, `is_cdn` and the five proxy flags as well (`is_resproxy`, `is_dcproxy`, `is_mobproxy`, `is_ispproxy`, for ISP proxies, and `is_pubproxy`), and the provider (its ID and its name), confidence and last-seen detail behind each flag (`dcproxy`, `ispproxy` and the others); `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, with the detail behind each (`web` is a list, a row per port that answered); `is_bot`, whether an automated client, such as a crawler, uses the address, and `bot`, the detail behind it: whose bot it is, the bots it serves and what they do, and whether its operator vouches for the address; the `type` of the AS (`asn.type`); `user_agent`, when you send the user agent of the request you are deciding on ([below](#a-visitors-user-agent)); the `company` using the address and its `abuse` contact; and `location` down to the city, postal code and coordinates. Paid plans differ by quota alone. A lookup throws `quotaExceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([Errors](#errors)):
+A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing)): `is_hosting`, `is_cdn` and the five proxy flags as well (`is_resproxy`, `is_dcproxy`, `is_mobproxy`, `is_ispproxy`, for ISP proxies, and `is_pubproxy`), and the provider (its ID and its name), confidence and last-seen detail behind each flag (`dcproxy`, `ispproxy` and the others); `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, with the detail behind each (`web` is a list, a row per port that answered); `is_bot`, whether an automated client, such as a crawler, uses the address, and `bot`, the detail behind it: whose bot it is, the bots it serves and what they do, and whether its operator vouches for the address; the `type` of the AS (`asn.type`); `user_agent`, when you send the user agent of the request you are deciding on ([below](#a-visitors-user-agent)); the `company` using the address and its `abuse` contact; and `location` down to the city, postal code and coordinates. A field your plan does not answer is absent from the answer. A lookup throws `quotaExceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([Errors](#errors)):
 
 ```swift
 let result = try await client.lookup("45.83.91.1")
 print(result.isVpn == true)         // true
-print(result.isHosting)             // Optional(true), on a paid plan
-print(result.vpn?.provider)         // Optional("nordvpn"), on a paid plan
+print(result.isHosting)             // Optional(true), on a plan that answers it
+print(result.vpn?.provider)         // Optional("nordvpn"), on a plan that answers it
 ```
 
 Every setting has a default, and `VPNDetectionClient.Options` is where you change one:
@@ -78,7 +78,7 @@ Same answer `lookup` would give for that address, and the same cost against your
 
 ### A visitor's user agent
 
-Pass the `User-Agent` header of the request you are deciding on, and with every field the answer carries `userAgent`: the agent it names, what kind of client that is, and whether this address bears it out. A request claiming to be Googlebot from an address Google does not vouch for comes back `spoofed`:
+Pass the `User-Agent` header of the request you are deciding on, and on a plan that answers it, the answer carries `userAgent`: the agent it names, what kind of client that is, and whether this address bears it out. A request claiming to be Googlebot from an address Google does not vouch for comes back `spoofed`:
 
 ```swift
 let result = try await client.lookup(visitorIP, userAgent: userAgentHeader)

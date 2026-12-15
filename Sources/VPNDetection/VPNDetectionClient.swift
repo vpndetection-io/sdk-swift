@@ -126,7 +126,7 @@ public struct VPNDetectionClient: Sendable {
 
     /// Classify one address for a request whose `User-Agent` is `userAgent`.
     ///
-    /// As ``lookup(_:retries:timeout:)``, and with every field the answer carries
+    /// As ``lookup(_:retries:timeout:)``, and on a plan that answers it, the answer carries
     /// ``LookupResult/userAgent``: the agent it names and whether this address
     /// bears it out. Cached apart from the address's answer without one, and
     /// from another agent's. A `nil` or empty one is none, and a bogon, answered
@@ -326,7 +326,7 @@ public struct VPNDetectionClient: Sendable {
     /// Classifies many addresses, each for the request whose `User-Agent`
     /// `userAgents` holds under it, as ``lookupBatch(_:options:)`` does.
     ///
-    /// `userAgents` is keyed by the address as it is in `ips`; with every field
+    /// `userAgents` is keyed by the address as it is in `ips`; on a plan that answers it
     /// that address's answer carries ``LookupResult/userAgent``, as a lookup's
     /// does, and is cached on the pair. An address it leaves out, or names with
     /// an empty agent, is sent without one. Two spellings of one address (an
@@ -624,8 +624,8 @@ extension VPNDetectionClient {
         /// `is_vpn`, the Tor and relay members, `is_anycast`, `hostname`,
         /// `location` to the country and `asn` with the AS's country and RPKI
         /// status. Past the quota a call raises
-        /// ``VPNDetectionErrorKind/quotaExceeded`` until the quota resets. The
-        /// Data plan answers every field, and a batch needs it.
+        /// ``VPNDetectionErrorKind/quotaExceeded`` until the quota resets. A
+        /// paid plan answers more fields. A batch needs a key on a paid plan.
         public var apiKey: String?
         /// Where the API is served. Default ``VPNDetectionClient/defaultBaseURL``.
         ///

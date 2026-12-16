@@ -135,7 +135,7 @@ struct ConformanceTests {
         }
     }
 
-    static let cappedMessage = "the organization's lookups with every field are used; this answer has the basics"
+    static let cappedMessage = "the organization's quota is used up; this answer has the basics"
 
     // The corpus's own answer for each address, as a stub's routes.
     func routes(for testCase: Corpus.BatchCase) -> [String: StubTransport.Route] {

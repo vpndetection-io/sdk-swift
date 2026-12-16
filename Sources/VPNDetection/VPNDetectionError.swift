@@ -119,7 +119,7 @@ extension VPNDetectionError {
     static func capped(_ result: LookupResult) -> VPNDetectionError {
         VPNDetectionError(
             kind: .quotaExceeded,
-            message: "the organization's lookups with every field are used; this answer has the basics",
+            message: "the organization's quota is used up; this answer has the basics",
             status: 200, result: result,
         )
     }

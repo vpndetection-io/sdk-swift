@@ -8,7 +8,7 @@ import Testing
 // and each batch entry, fresh, cached or shared with a call already in flight.
 @Suite("A capped answer raises")
 struct CappedAnswerTests {
-    static let message = "the organization's lookups with every field are used; this answer has the basics"
+    static let message = "the organization's quota is used up; this answer has the basics"
 
     static func basics(_ ip: String, capped: Bool = true) -> [String: Any] {
         [

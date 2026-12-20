@@ -2,6 +2,19 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.2.1 - 2026-12-20
+
+### Fixes
+
+- Raise the swift-nio-ssl floor to 2.37.2 ([`848d50b`](https://github.com/vpndetection-io/sdk-swift/commit/848d50bbbb723ed8df3255595bc28fea8964ee2a))
+- Raise the swift-crypto and swift-nio floors to 4.5.1 and 2.106.0 ([`4453cab`](https://github.com/vpndetection-io/sdk-swift/commit/4453cabaf0b0e88672e2a13205c15fcd5b95b6ec))
+- Cache: one entry for every spelling of an IPv6 address ([`0c66757`](https://github.com/vpndetection-io/sdk-swift/commit/0c667572e7ce2a377deafd27d4406f7c3fad9dc4))
+- Capped answer: say the organization's quota is used up ([`a3df30a`](https://github.com/vpndetection-io/sdk-swift/commit/a3df30ad312c740359bc5c2c194ddcfd0eeab9d5))
+- Spec 2026.12.14.3: a paid plan answers its own fields ([`a721a8f`](https://github.com/vpndetection-io/sdk-swift/commit/a721a8f487ebdda37ce52df75eb0215e65128044))
+- Spec 2026.12.14: an ISP proxy's medium confidence names no confirmed seller ([`66dc632`](https://github.com/vpndetection-io/sdk-swift/commit/66dc6320d6463c2da32d29043e929328273f1e8d))
+- Spec 2026.12.06: a public proxy flag turns false 90 days after the last sighting ([`d0f2c24`](https://github.com/vpndetection-io/sdk-swift/commit/d0f2c2417491d10775ec75180ad4f2af579e9abf))
+- Spec 2026.12.05.2: a proxy flag turns false 90 days after the last sighting ([`8985b08`](https://github.com/vpndetection-io/sdk-swift/commit/8985b0818b81f39b17f41b3010e7b59e82584ef5))
+
 ## 6.2.0 - 2026-12-05
 
 ### Features

@@ -19,6 +19,10 @@ let package = Package(
         .package(url: "https://github.com/apple/swift-http-types", from: "1.4.0"),
         .package(url: "https://github.com/swift-server/swift-openapi-async-http-client", from: "1.5.0"),
         .package(url: "https://github.com/swift-server/async-http-client", from: "1.36.1"),
+        // TLS for every request, already in the graph via async-http-client,
+        // whose own floor is 2.30.0. The floor is 2.37.2, which fixes
+        // GHSA-xfxg-9975-pc2j.
+        .package(url: "https://github.com/apple/swift-nio-ssl", from: "2.37.2"),
         // SHA-256 for the PKCE challenge, which Foundation lacks on Linux.
         // Already in the graph via async-http-client. The floor is 4.5.1,
         // which fixes GHSA-8q93-f6xh-4f6f.
@@ -39,6 +43,7 @@ let package = Package(
                 .product(name: "OpenAPIAsyncHTTPClient", package: "swift-openapi-async-http-client"),
                 .product(name: "AsyncHTTPClient", package: "async-http-client"),
                 .product(name: "Crypto", package: "swift-crypto"),
+                .product(name: "NIOSSL", package: "swift-nio-ssl"),
             ],
             plugins: [
                 .plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator"),

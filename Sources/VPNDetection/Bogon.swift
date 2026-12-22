@@ -3,10 +3,11 @@
 /// IPv6 equivalents and the 6to4 and Teredo ranges that wrap them.
 ///
 /// These can never be VPN or proxy infrastructure, so the client answers them
-/// itself and they never cost a request. The same check is available as
+/// itself and they never cost a request. An IPv6 address is judged without its
+/// zone (`fe80::1%eth0`). The same check is available as
 /// ``VPNDetectionClient/isBogon(_:)`` on a client you already hold.
 public func isBogon(_ ip: String) -> Bool {
-    let ip = unmapped(ip)
+    let ip = unmapped(unzoned(ip))
     // Routed on the colon rather than by trying both tables: what still has one
     // is IPv6, the IPv4-compatible ::a.b.c.d included, which stays inside ::/96.
     if ip.contains(":") {
@@ -19,6 +20,22 @@ public func isBogon(_ ip: String) -> Bool {
         return false
     }
     return bogonRangesV4.contains { $0.contains(address) }
+}
+
+/// An IPv6 address without its zone, and any other string as given.
+///
+/// The zone names a local interface and is no part of the address. It is cut
+/// from the text, since Foundation and `inet_pton` read one differently on Linux
+/// and on Apple platforms. IPv4 has no zones, and an empty one is none. Read by
+/// scalar, so no character after the `%` can join it and hide it.
+func unzoned(_ ip: String) -> String {
+    let text = ip.unicodeScalars
+    guard let percent = text.firstIndex(of: "%"), text[..<percent].contains(":"),
+        text.index(after: percent) < text.endIndex
+    else {
+        return ip
+    }
+    return String(text[..<percent])
 }
 
 /// The IPv4 address an IPv4-mapped IPv6 address (`::ffff:a.b.c.d`, in any
@@ -44,7 +61,8 @@ func unmapped(_ ip: String) -> String {
 /// `2A00:1450:0:0:0:0:0:1` and `2a00:1450::1` are one cache entry and one
 /// request. A bogon is answered locally and stays as passed, bar the unmapping,
 /// so its answer's `ip` is what it always was. An IPv4 address, an address with a
-/// zone and text that is no address are returned as given, for the API to judge.
+/// zone and text that is no address are returned as given: a zoned bogon is
+/// answered under that text, and what is no bogon is for the API to judge.
 func carriedAddress(_ ip: String) -> String {
     let ip = unmapped(ip)
     guard ip.contains(":"), !isBogon(ip), let address = V6Address(ip) else {

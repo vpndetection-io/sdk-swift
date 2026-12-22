@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.2.2 - 2026-12-22
+
+### Fixes
+
+- Bogons: judge an IPv6 address without its zone ([`8ad440a`](https://github.com/vpndetection-io/sdk-swift/commit/8ad440add104af54d304603bb5f4f738d86ca947))
+- Spec 2026.12.22: the ISP proxy confidence levels reworded ([`2a3e7f0`](https://github.com/vpndetection-io/sdk-swift/commit/2a3e7f08ba9805851f83c989179e6565d5df8c99))
+
 ## 6.2.1 - 2026-12-20
 
 ### Fixes

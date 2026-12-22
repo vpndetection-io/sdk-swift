@@ -194,7 +194,8 @@ public struct ProxyDetail: Sendable, Hashable {
 ///
 /// It is its own shape: it has none of ``ProxyDetail``'s hit counts.
 public struct IspproxyDetail: Sendable, Hashable {
-    /// The proxy network's ID, or an empty string where unattributed.
+    /// The proxy network's ID, or an empty string where unattributed, and the
+    /// likely one below `high` confidence.
     public let provider: String?
     /// The name the provider catalog gives `provider`; an empty string where the
     /// catalog names none or the address is unattributed.
@@ -205,11 +206,9 @@ public struct IspproxyDetail: Sendable, Hashable {
     /// The last day the address was listed as an ISP proxy, as `YYYY-MM-DD`,
     /// earlier than the newest day once it is no longer listed.
     public let lastSeen: String?
-    /// How strongly the address is known to be an ISP proxy: `high` where a proxy
-    /// service is known to sell or run it, `medium` where it runs as a proxy
-    /// server that no proxy service is confirmed to sell (`provider`, where set,
-    /// names the likely one), `low` where it shares a leased block with such
-    /// addresses. A value the API adds is handed back as served.
+    /// How sure we are that the address is an ISP proxy: `high` where we're sure,
+    /// `medium` where it likely is, and `low` where it may be, on evidence too
+    /// weak to block it on alone. A value the API adds is handed back as served.
     public let confidence: String?
 
     public var isEmpty: Bool {

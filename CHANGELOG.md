@@ -2,6 +2,12 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.2.4 - 2026-12-23
+
+### Fixes
+
+- Accept swift-crypto 5 ([`245ca5d`](https://github.com/vpndetection-io/sdk-swift/commit/245ca5daeb82934ae58c03d87c3a5a0d7bcbf771))
+
 ## 6.2.3 - 2026-12-23
 
 ### Fixes

@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.2.3 - 2026-12-23
+
+### Fixes
+
+- Raise the swift-nio-http2 and swift-nio-extras floors to 1.45.0 and 1.35.5 ([`57d04c2`](https://github.com/vpndetection-io/sdk-swift/commit/57d04c2117c495e5943431985e6e280708c2c875))
+- Spec 2026.12.22.2: a spent quota, in place of an allowance ([`82debe0`](https://github.com/vpndetection-io/sdk-swift/commit/82debe045309b1de918ab136861539126d3741db))
+
 ## 6.2.2 - 2026-12-22
 
 ### Fixes

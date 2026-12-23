@@ -3,358 +3,268 @@
 [![Swift](https://img.shields.io/badge/swift-6.1%2B-F05138.svg)](https://swift.org)
 [![license](https://img.shields.io/github/license/vpndetection-io/sdk-swift)](LICENSE)
 
-The official Swift client library for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift) API.
-
-It tells you whether an IP address is a VPN, residential proxy, Tor node, relay or hosting server.
+VPN, proxy and Tor checks in Swift, on a server or in your own tools, with async calls and answers that are optional where they have to be. It's the official client for the [VPNDetection](https://vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift) API, and it runs on Linux as well as on Apple's platforms.
 
 ## Getting Started
 
-Add the package to your `Package.swift`:
+Add the package, whose name is its repository's, and the library inside it:
 
 ```swift
 dependencies: [
     .package(url: "https://github.com/vpndetection-io/sdk-swift.git", from: "6.2.4"),
+],
+targets: [
+    .executableTarget(name: "App", dependencies: [
+        .product(name: "VPNDetection", package: "sdk-swift"),
+    ]),
 ]
 ```
 
-and the library to your target. The repository ends in `sdk-swift`, which is the package name SwiftPM derives, but the library it exposes is `VPNDetection`:
+It needs Swift 6.1, and macOS 13, iOS 16, tvOS 16, watchOS 9 or visionOS 1 if it's for one of those. Then put an API key in `VPNDETECTION_API_KEY`. You can [make one for free](https://app.vpndetection.io/auth/signup?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift), with no card.
+
+Say your language app gives a free month to anyone who brings a friend. With a VPN, one person can be twenty friends. So when the phone reports a new account, this Vapor route looks at where it came from before the month is given:
 
 ```swift
-.target(
-    name: "YourTarget",
-    dependencies: [.product(name: "VPNDetection", package: "sdk-swift")],
-)
-```
-
-Requires Swift 6.1 or newer, and macOS 13, iOS 16, tvOS 16, watchOS 9 or visionOS 1 on Apple platforms. Linux is supported on any distribution the Swift toolchain runs on.
-
-## Usage
-
-**Start with a free API key**, no card needed: create one in the [console](https://app.vpndetection.io/?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift) and pass it in. A free key returns the core fields on its organization's quota: `ip`, `is_vpn`, Tor and relay detection, `is_anycast`, `hostname` (the reverse DNS name), `location` to the country and `asn` with the AS's country and RPKI status. Past the quota, each lookup throws `quotaExceeded` until the quota resets ([Errors](#errors)). A paid plan answers more fields, at the volume you need ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift)).
-
-```swift
-import Foundation
+import Vapor
 import VPNDetection
 
-let key = ProcessInfo.processInfo.environment["VPNDETECTION_API_KEY"]!
-let client = VPNDetectionClient(apiKey: key)
+enum Decision: String { case allow, ask, refuse, record }
 
-do {
-    let result = try await client.lookup("45.83.91.1")
-    print(result.isVpn == true)         // true
-    print(result.location?.country)     // the ISO 3166 country code
-    print(result.asn?.name)             // who runs the announcing network
-} catch let error as VPNDetectionError where error.kind == .quotaExceeded {
-    // The quota is spent: every lookup throws this until the quota resets.
-    print(error.message)
+func decide(_ client: VPNDetectionClient, _ ip: String, _ log: Logger) async -> Decision {
+    do {
+        let friend = try await client.lookup(ip)
+        if friend.isRelay == true { return .allow } // an office's gateway, say
+        if friend.isTor == true { return .refuse }
+        return friend.isVpn == true ? .ask : .allow
+    } catch {
+        log.warning("free month given unchecked", metadata: ["ip": "\(ip)", "error": "\(error)"])
+        return .record
+    }
 }
-```
 
-### On a paid plan
+let app = try await Application.make(.detect())
+let client = VPNDetectionClient(options: .init(
+    apiKey: Environment.get("VPNDETECTION_API_KEY"), retries: 0, timeout: .milliseconds(2500)
+))
 
-A paid plan answers more fields, each plan its own set ([pricing](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift)): `is_hosting`, `is_cdn` and the five proxy flags as well (`is_resproxy`, `is_dcproxy`, `is_mobproxy`, `is_ispproxy`, for ISP proxies, and `is_pubproxy`), and the provider (its ID and its name), confidence and last-seen detail behind each flag (`dcproxy`, `ispproxy` and the others); `is_carrier`, `is_satellite`, `is_ssh`, `is_smtp`, `is_web`, `is_dns_resolver` and `is_bittorrent`, with the detail behind each (`web` is a list, a row per port that answered); `is_bot`, whether an automated client, such as a crawler, uses the address, and `bot`, the detail behind it: whose bot it is, the bots it serves and what they do, and whether its operator vouches for the address; the `type` of the AS (`asn.type`); `user_agent`, when you send the user agent of the request you are deciding on ([below](#a-visitors-user-agent)); the `company` using the address and its `abuse` contact; and `location` down to the city, postal code and coordinates. A field your plan does not answer is absent from the answer. A lookup throws `quotaExceeded` once a key's organization has spent its quota, or a paid key has reached its overage cap ([Errors](#errors)):
-
-```swift
-let result = try await client.lookup("45.83.91.1")
-print(result.isVpn == true)         // true
-print(result.isHosting)             // Optional(true), on a plan that answers it
-print(result.vpn?.provider)         // Optional("nordvpn"), on a plan that answers it
-```
-
-Every setting has a default, and `VPNDetectionClient.Options` is where you change one:
-
-```swift
-let client = VPNDetectionClient(options: .init(apiKey: key, concurrency: 32, retries: 4))
-```
-
-### Your own address
-
-```swift
-let result = try await client.myIP()
-print(result.ip)   // the address we saw this call come from
-```
-
-Same answer `lookup` would give for that address, and the same cost against your organization's quota. It is deliberately not cached: which address you are is the whole question, and a machine that moves between networks would otherwise be told where it used to be.
-
-### A visitor's user agent
-
-Pass the `User-Agent` header of the request you are deciding on, and on a plan that answers it, the answer carries `userAgent`: the agent it names, what kind of client that is, and whether this address bears it out. A request claiming to be Googlebot from an address Google does not vouch for comes back `spoofed`:
-
-```swift
-let result = try await client.lookup(visitorIP, userAgent: userAgentHeader)
-if let ua = result.userAgent {
-    print(ua.agent)                  // Googlebot
-    print(ua.kind)                   // bot
-    print(ua.verdict == .verified)   // true: Google vouches for this address
+app.post("referrals") { req async -> String in
+    await decide(client, req.remoteAddress?.ipAddress ?? "", req.logger).rawValue
 }
+
+try await app.execute()
+try await app.asyncShutdown()
 ```
 
-`verdict` is `.verified`, `.spoofed`, `.unverifiable` (a bot nothing published can confirm) or `.notBot` (a browser, an app or a script), and reads a value the API adds later as itself ([below](#a-value-the-api-adds)). `myIP(userAgent:)` takes one too, and a batch takes each address's, keyed by the address as you list it:
+For `146.70.102.48`, a Surfshark server in Dubai, `decide` returns `.ask`, and the month waits until the friend has typed in a code sent to their phone. The relay comes first because people behind one hide nothing on purpose, and some relays carry other flags too. `.record` is for the day no answer comes: the friend gets the month, and the address is in your log to be looked up later.
+
+Make one client and use it everywhere. It's a `Sendable` struct, and its copies share one cache.
+
+Xcode asks whether you trust a plugin called `OpenAPIGenerator`, which writes part of this library while it compiles. On a build server nobody is there to click, so pass `-skipPackagePluginValidation` to `xcodebuild`.
+
+## Keep the key out of your app
+
+Whatever is in an app's bundle can be read by anyone who downloads the app, and whoever finds your key there can spend your quota. The phone doesn't need one anyway. Its request already brings its address to your server, and a decision made on the server can't be patched out of the app.
+
+A tool for your own team is different. Give each person's copy a key of its own with nothing but the **IP lookup** permission, so that you can revoke one and leave the others alone.
+
+## Ask Vapor for the right address
+
+`req.remoteAddress` is whoever opened the connection. That's the visitor when nothing runs in front of Vapor, and nginx when nginx does. Then every lookup is about `127.0.0.1`, which the library answers by itself with every flag `false`, so nobody is ever on a VPN.
+
+`req.peerAddress` looks like the way out, but it believes the first entry of `X-Forwarded-For`, which a visitor can write. Send `X-Forwarded-For: 1.1.1.1` and that's who you are. Read the last entry instead, which your own proxy wrote:
 
 ```swift
-let results = try await client.lookupBatch(ips, userAgents: ["66.249.66.1": googlebotHeader])
-```
-
-An answer is cached per address and user agent, so the same address with another agent, or with none, is a request of its own. An empty user agent is none, and one longer than 1024 characters is sent and cut there by the API. A private or reserved address is answered locally and carries no `userAgent`. The agent is never kept, and nothing sent with a lookup feeds our data.
-
-### Your plan and usage
-
-```swift
-let acct = try await client.myEntitlement()
-print(acct.plan.name)         // the plan's name, what to show
-print(acct.plan.key)          // the plan's key, what to compare against
-print(acct.usage.requests)    // 580
-print(acct.usage.windowEnd)   // when the quota resets
-```
-
-Usage counts against your organization's quota, from `windowStart` to `windowEnd`: the same number a lookup is gated on. `hardLimit` is where answers stop (on the free plan, the quota); `nil` means never, the normal state of a paid plan with no overage cap, which is not the same as zero.
-
-Show `plan.name` and compare against `plan.key`: a plan's name can change, and its key never does.
-
-### Batch lookup
-
-Look up many addresses at once. Bogons and cached answers are handled locally, and everything else goes to the batch endpoint in chunks of up to 1000 addresses, in parallel. The batch endpoint needs a paid plan:
-
-```swift
-let results = try await client.lookupBatch(["45.83.91.1", "8.8.8.8", "1.1.1.1"])
-
-for (ip, outcome) in results {
-    switch outcome {
-    case .success(let result):
-        print("\(ip): \(result.isVpn == true)")
-    case .failure(let error):
-        print("\(ip): \(error)")
+extension Request {
+    /// The visitor's address, with one proxy in front of Vapor.
+    var visitor: String {
+        headers[.xForwardedFor].joined(separator: ",")
+            .split(separator: ",").last
+            .map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
     }
 }
 ```
 
-Results are keyed by address, in the order you first listed each one, so duplicates in your list collapse into a single entry and one address failing never loses the rest: it carries its error as its value, with the status the API would have given that address on its own. An address the API answers with a `429` carries its own `quotaExceeded`, and the rest of the batch is answered. An answer whose `capReached` is true (if one ever arrives) is that address's `quotaExceeded` with the answer as its `result`, as a lookup of it is. `results["8.8.8.8"]` gets one back on its own, and `results.keys` is the order you passed in.
+In nginx, that takes the line `proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;`, and Vapor's port closed to everyone else. Then the route passes `req.visitor` to `decide`. [The visitor's address](https://docs.vpndetection.io/get-started/visitor-address?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift) covers CDNs and longer chains.
 
-How many chunks are in flight at once, how many times a failed chunk is retried, and how long each attempt at a chunk may take, are configurable per call:
+## Read a `Bool?` with three answers in mind
 
-```swift
-let results = try await client.lookupBatch(manyIps, options: .init(concurrency: 4, retries: 4, timeout: .seconds(10)))
-```
+Your plan decides which flags an answer has, so each one is a `Bool?`, and `if friend.isHosting` doesn't compile. Here is what the usual fixes do on a free key, whose answers have no `isHosting`:
 
-### Caching
+| You write | And then |
+| --- | --- |
+| `friend.isHosting == true` | It's `false` for everybody. Your rule never fires, and nothing says so. |
+| `friend.isHosting!` | The server crashes on the first visitor. |
+| `friend.isVpn != nil` | It's `true` for everybody, since every answer has the field, whatever it says. |
 
-Answers are cached by default, so repeat lookups of the same address are free:
-
-```swift
-let client = VPNDetectionClient(apiKey: key)
-
-let result = try await client.lookup("45.83.91.1")
-print(result.isVpn == true)    // true, API request
-
-let result2 = try await client.lookup("45.83.91.1")
-print(result2.isVpn == true)   // true, no API request, result was cached
-```
-
-You can change the default cache variables (max size, TTL, etc) on initialization, or even disable it:
+The first is right for relays, Tor and VPNs, which every key is told about. Where a rule needs something else, have the program check once as it starts:
 
 ```swift
-let client = VPNDetectionClient(options: .init(apiKey: key, cache: .init(maxEntries: 50_000, ttl: .seconds(6 * 3600))))
-let clientNoCache = VPNDetectionClient(options: .init(apiKey: key, cache: nil))
-```
-
-An answer with `capReached` true (if one ever arrives) is cached for a minute at most, so a change to your quota, plan or cap reaches you within a minute, and each lookup it serves raises `quotaExceeded` again.
-
-### Private and reserved addresses
-
-Private, loopback, link-local, documentation and multicast addresses (and their IPv6 equivalents, including the 6to4 and Teredo ranges) can never be VPN or proxy infrastructure. The library answers them locally, so they cost no request and no quota. An IPv6 address is judged without its zone, so a link-local peer such as `fe80::1%eth0` is one of them:
-
-```swift
-let result = try await client.lookup("192.168.1.1")
-result.isBogon   // true, this answer was computed rather than served
-result.isVpn     // Optional(false)
-```
-
-The check is available on the client, which is handy when your inputs are addresses anyway:
-
-```swift
-client.isBogon("10.0.0.1")   // true
-client.isBogon("8.8.8.8")    // false
-```
-
-It is also a free function, if you want it without a client:
-
-```swift
-import VPNDetection
-
-isBogon("10.0.0.1")   // true
-```
-
-### Errors
-
-Failures throw a `VPNDetectionError` carrying a `kind` and an `isRetryable` flag:
-
-```swift
-do {
-    _ = try await client.lookup("1.1.1.1")
-} catch let error as VPNDetectionError {
-    print(error.kind, error.isRetryable)
+if let probe = try? await client.lookup("8.8.8.8"), probe.isHosting == nil {
+    app.logger.error("this key's plan doesn't answer isHosting, so that rule can't work")
 }
 ```
 
-`kind` is one of `badRequest`, `unauthorized`, `forbidden`, `rateLimited`, `quotaExceeded`, `serverError` or `network`.
+What stands behind a flag is optional all the way down, as in `friend.vpn?.providerName`. An empty string there means it's a VPN and we can't say whose.
 
-Note that `rateLimited` and `quotaExceeded` both arrive as HTTP 429 and are not the same thing. A rate limit is when the API faces extreme traffic bursts and so retrying later works; but a spent quota lasts until the quota resets. The library retries rate limits for you, but not if your quota is exceeded. A `429` without `Retry-After` is a spent quota, or a paid key's overage cap reached: it arrives as `quotaExceeded`, is sent once, and carries the API's own message.
+## When no answer comes
 
-Each attempt is abandoned after 30 seconds by default (`timeout` on the options), which fails as a retryable `network` error. One call can set its own, longer or shorter - `lookup`, `myIP`, `myEntitlement`, a batch, every `oauth` method, and from 4.3.0 every `client.database` call but the transfers:
+A lookup that fails throws a `VPNDetectionError`, and its `kind` says what to do:
 
-```swift
-let result = try await client.lookup("45.83.91.1", timeout: .seconds(5))
-let databases = try await client.database.list(timeout: .seconds(5))
-```
+| `kind` | It means | Then |
+| --- | --- | --- |
+| `.quotaExceeded` | the organization has used its quota | wake somebody up: no visitor is checked until it resets, or until overage is on |
+| `.rateLimited` | calls came too fast for a moment | nothing, or fewer tasks at a time; `retryAfter` is the wait we asked for |
+| `.unauthorized` | we don't know the key, or it has been revoked or has expired | put a working key in |
+| `.forbidden` | the key isn't allowed to do this, or not from this server | edit it in the console |
+| `.badRequest` | the text was no address, or a free key sent a list | look at what you pass |
+| `.serverError`, `.network` | something broke on the way, or took too long | carry on without the answer |
 
-`lookup`, `myIP`, `myEntitlement` and a batch take `retries` for that call alone the same way, and one below zero is refused as `badRequest` before any request (from 4.10.3).
-
-### Database downloads
-
-If your key carries the `db.download` scope, the licensed databases are available through `client.database`. `download` fetches one to a file, streaming it straight to disk so that nothing bigger than a chunk is ever held in memory:
-
-```swift
-let databases = try await client.database.list()
-
-let written = try await client.database.download(
-    "vpn_ip_extended_v1", format: .mmdb,
-    to: URL(fileURLWithPath: "vpn_ip_extended_v1.mmdb"),
-)
-print("\(written) bytes")
-```
-
-Or take the time-limited link and run the transfer yourself, or take a small database as bytes:
+A used-up quota deserves a louder line than one slow lookup. Give it a `catch` of its own in `decide`, above the last one:
 
 ```swift
-let url = try await client.database.downloadURL(id: "vpn_ip_extended_v1", format: .mmdb)
-let bytes = try await client.database.downloadBytes("cdn_ip_v1", format: .csvgz)
+} catch let error as VPNDetectionError where error.kind == .quotaExceeded {
+    log.critical("no referral is checked until the quota resets")
+    return .record
+}
 ```
 
-`downloadBytes` holds the whole file in memory, and the catalog runs from `cdn_ip_v1` at 10 KB to `resproxy_ip_90d_v1` at 1.79 GB, so use `download` for anything you have not measured.
+`isRetryable` is true for the kinds the client tries again by itself. (A `.quotaExceeded` with status 200 would carry an answer in `result`; the API sends none like it today.) If you cancel the task, the lookup throws `CancellationError` instead. What to do with the visitor meanwhile depends on what they came for, and [the go-live checklist](https://docs.vpndetection.io/get-started/production?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift) has it by moment.
 
-From 4.11.0, each of the three takes `build`, the build a `database.updated` webhook names, so the file is the one whose `sha256` the webhook carries rather than whatever is live by the time you ask. Without it you get the live build. A build is kept 7 days, and one pruned since is a `badRequest` with status 410:
+## Go back over a month of referrals
+
+`lookupBatch` takes a list of any length, on a [paid plan](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift). You get one outcome for each address, in the order you gave them:
 
 ```swift
-// dataset and build from a database.updated webhook's data
-let file = URL(fileURLWithPath: "\(dataset).mmdb")
-try await client.database.download(dataset, format: .mmdb, to: file, build: build)
+let results = try await client.lookupBatch(friends) // friends is a [String]
+for (ip, outcome) in results {
+    switch outcome {
+    case .success(let friend) where friend.isRelay == true: continue
+    case .success(let friend) where friend.isTor == true: print(ip, "came through Tor")
+    case .success: continue
+    case .failure(let error): print(ip, "wasn't checked:", error)
+    }
+}
 ```
 
-From 4.3.0, `list`, `metadata`, `checksums`, `downloads` and `downloadURL` each take a `timeout` bounding each attempt at that one call in place of the client's:
+An address that fails doesn't take the others with it, and `results.failures` lists only those. `results[ip]` is one outcome by itself. On a free key nothing is looked up, and the list ends up there with `.badRequest`. A repeated address is looked up once. For a gentler run, add `options: .init(concurrency: 2)`; `retries` and `timeout` go there too.
+
+## Check a visitor who says Googlebot
+
+Send the user agent with the address, on a [plan that answers `userAgent`](https://vpndetection.io/pricing?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift), and you're told whether the crawler's owner stands behind that address:
 
 ```swift
-let checksums = try await client.database.checksums(id: "vpn_ip_extended_v1", format: .mmdb, timeout: .seconds(5))
+let agent = req.headers.first(name: .userAgent)
+let caller = try await client.lookup(req.visitor, userAgent: agent)
+if caller.userAgent?.verdict == .spoofed { throw Abort(.forbidden) }
 ```
 
-The transfers deliberately take none, so there is nothing to pass and a call that tries does not compile rather than accepting the option and quietly doing nothing with it: a dataset runs to gigabytes and minutes, so any bound that suits a JSON call would abandon a healthy download. `downloadURL` does take one, because minting the link is an ordinary API request - it bounds that request, not whatever you do with the link afterwards.
+A crawler that proves itself is `.verified`. For the two that are left, `.unverifiable` and `.notBot`, see [the guide to crawlers](https://docs.vpndetection.io/guides/verify-crawlers?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift). Each new agent from an address is a lookup of its own, so send one only when it claims to be a crawler. `lookupBatch` takes them as `userAgents:`, a dictionary by address.
+
+`verdict` is a struct with constants rather than an enum, because we may add to the list. A `switch` over it needs a `default`. The same goes for a plan's `tier` and a database's `standing`.
+
+## What the client does by itself
+
+| It | Unless you change it | In `Options` |
+| --- | --- | --- |
+| remembers answers | an hour, for the last 10,000 addresses | `cache: .init(maxEntries: 50_000, ttl: .seconds(21_600))`, or `nil` for none |
+| tries again after a rate limit, a server error or a network failure | twice | `retries` |
+| gives up on one try | after 30 seconds | `timeout` |
+| sends a list in chunks of 1,000 | eight at a time | `concurrency` |
+| answers a private address itself, with `isBogon` true | always, and at no cost | |
+| sends through AsyncHTTPClient | | `transport` |
+
+`lookup` takes `retries` and `timeout` as well, for one call. When many requests ask about one address at the same moment, one lookup answers them all. `client.isBogon("10.0.0.7")` is the private-address check alone.
+
+On Apple's platforms you may prefer `URLSession`. Add Apple's [swift-openapi-urlsession](https://github.com/apple/swift-openapi-urlsession) and pass `transport: URLSessionTransport()`. That's fine for lookups. A database download begins with a redirect that the library has to follow itself, so there keep the default, or a transport that leaves redirects alone.
+
+## How much of the quota is left
+
+```swift
+let account = try await client.myEntitlement()
+print(account.plan.name, account.usage.requests, "of", account.usage.quota, "until", account.usage.windowEnd)
+```
+
+Lookups are refused once `requests` reaches `usage.hardLimit`. If that is `nil`, they never are. In code, test `plan.key`: the `name` is for people, and we may change it.
+
+On a server, `client.myIP()` tells you which address your lookups leave from, which you'll want when you restrict a key to certain addresses. That's a lookup too, and a fresh one each time.
+
+## Keep the list of Tor nodes on disk
+
+Any key with the **Download databases** permission can fetch the Tor IP database, and this does it only when there is a new one:
+
+```swift
+import Vapor // brings SHA256 along. Without Vapor, import Crypto or CryptoKit
+import VPNDetection
+
+func refresh(_ client: VPNDetectionClient, _ file: URL) async throws -> Bool {
+    let newest = try await client.database.checksums(id: "tor_ip_v1", format: .csvgz).sha256
+    if let held = try? Data(contentsOf: file),
+        SHA256.hash(data: held).map({ String(format: "%02x", $0) }).joined() == newest {
+        return false
+    }
+    try await client.database.download("tor_ip_v1", format: .csvgz, to: file)
+    return true
+}
+```
+
+Run it once a day, and load the file again when it returns `true`. A download that breaks off leaves yesterday's file in place. One that arrives whole deletes the old file and then takes its name, so another program can look in that moment and find nothing: reload from the program that downloads. `timeout` ends the wait for a download to start and never the download itself. To take the bytes in another way, there is `downloadBytes` for a small file, a closure in place of the file's URL, called with each chunk, or `downloadURL` for the link alone, which soon expires.
+
+`database.list()` has every database, with `standing == .licensed` on the ones you may download. For the rest, [ask us for an evaluation](https://vpndetection.io/contact?purpose=evaluation&subject=Evaluation+license&utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift). When one of our webhooks names a build, pass it as `build:` within seven days and you get exactly that file. [The database API](https://docs.vpndetection.io/integrations/database-api?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift) and [the file formats](https://docs.vpndetection.io/database/formats?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift) have pages of their own.
+
+## For apps that sign people in
+
+If your users have VPNDetection accounts, they can sign in to your product with them. `client.oauth` has the calls, which leave your own key out of it, and [Keys and sign-in](https://docs.vpndetection.io/api/auth?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift#oauth-tokens) says what a token is good for.
 
 ### Sign in with OAuth (device flow)
 
-A program running on the person's own machine can let them sign in with a browser and pick one of their API keys, instead of asking them to paste it:
+This one is for a command line tool that we've registered, like our own. It prints a code, and the person types it into a page in their browser:
 
 ```swift
-let client = VPNDetectionClient(apiKey: key)
-
 let device = try await client.oauth.deviceAuthorization(
-    clientID: "your-client-id", scope: "account.read apikeys.read apikeys.reveal",
-)
+    clientID: "your-client-id", scope: "account.read apikeys.read apikeys.reveal")
 print("Open \(device.verificationURI) and enter \(device.userCode)")
-
 let token = try await client.oauth.pollDeviceToken(device, clientID: "your-client-id")
-guard let apikey = token.apikey else {
-    fatalError("no API key came back: none was picked, or it can't be shown again")
-}
-let picked = VPNDetectionClient(apiKey: apikey)
 ```
 
-A denied sign-in throws `OauthError.accessDenied` and a code that ran out `OauthError.expiredToken`. `client.oauth.revoke(refreshToken, clientID: "your-client-id")` signs the machine out again. Only a client we registered, such as our CLI, can use the device flow: an app of your own signs people in with the authorization code flow below.
+The poll waits until they decide, or until you cancel its task. It throws `OauthError.accessDenied` for a no and `.expiredToken` when time runs out. `token.apikey` is the key they picked, or `nil` if there is none to show. `client.oauth.revoke` with the refresh token signs the tool out.
 
 ### Sign in with OAuth (authorization code)
 
-An app that can take a browser redirect signs the person in there instead, with a PKCE pair made for that one sign-in:
+Any other app goes through the browser and back:
 
 ```swift
-let client = VPNDetectionClient(apiKey: key)
-let redirectURI = "http://127.0.0.1:8765/callback"
 let pkce = client.oauth.createPkce()
-
-let url = try client.oauth.authorizationURL(
-    clientID: "your-client-id", redirectURI: redirectURI, codeChallenge: pkce.challenge,
-    scope: "apikeys.use", state: "your-state",
-)
-// Open url in the browser. Its redirect to redirectURI carries code and state.
+let page = try client.oauth.authorizationURL(
+    clientID: clientID, redirectURI: redirect, codeChallenge: pkce.challenge,
+    scope: "apikeys.use", state: state)
+// Open page. The browser comes back to redirect with a code and your state.
 let token = try await client.oauth.exchangeAuthorizationCode(
-    code, clientID: "your-client-id", codeVerifier: pkce.verifier, redirectURI: redirectURI,
-)
+    code, clientID: clientID, codeVerifier: pkce.verifier, redirectURI: redirect)
 ```
 
-Check that `state` came back as you sent it before you exchange `code`, which works once. The client ID can also be the https URL of a client metadata document your app serves, and such an app is never handed a key, so `token.apikey` stays `nil`.
+If the state isn't the one you sent, stop there, and don't try a code twice, since it works once. The token holds no key. Our [MCP server](https://docs.vpndetection.io/integrations/mcp?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift) accepts it, and looks addresses up with the key that person chose.
 
 ### Register a client
 
-An app with no client ID, and no client metadata document to use as one, registers itself, then signs in with the `clientID` it gets back as the client ID for `authorizationURL` and `exchangeAuthorizationCode`:
+`clientID` can be the https address where your app describes itself. Without one, ask for an ID:
 
 ```swift
-let client = VPNDetectionClient(apiKey: key)
 let registration = try await client.oauth.register(
-    redirectURIs: ["http://127.0.0.1:8765/callback"], clientName: "Your App")
+    redirectURIs: ["http://127.0.0.1:8765/callback"], clientName: "Your app")
 ```
 
-Each redirect URI must be https on a public host name, or http on a loopback address, which then matches any port. Nothing is kept until a person approves the client, so an app with no client ID saved can simply register again.
+Then use `registration.clientID` above. Redirect to https, or to http on a loopback address if the app runs on the person's computer (the port may change). An app that lost its ID before anyone approved it can ask for another.
 
-### Absent is not false
+## `nil` means nobody asked
 
-A free key leaves out `isHosting`, `isCdn`, the five proxy flags, `isBot` and the carrier, satellite, SSH, SMTP, web, DNS resolver and BitTorrent flags, of the detail behind each flag it answers only Tor's and relay's, and it leaves out `company`, `abuse` and the finer `location` members, from `region` down. Every member but `ip` is `Optional`, where `nil` means "not in your plan, or not in this answer" rather than "checked, and no". That includes `isVpn`, which reads `nil` in an answer that leaves it out, and the AS's `type`, a paid plan's member of an `Asn`: both read `nil` there, never `false` or an empty string.
+A field that is `nil` isn't in your plan. It says nothing about the visitor.
 
 ```swift
-result.isHosting ?? false    // when you only want the flag
-result.isHosting == nil      // on the free plan: not in your plan
-result.location?.city == nil // on the free plan: not in your plan either
-result.isVpn == nil          // an answer that leaves it out: not in this answer
+friend.isResproxy ?? false // a no and a "not asked", as one
+friend.isResproxy == nil   // only "not asked"
 ```
 
-### A capped answer
-
-A key whose organization has spent its quota is refused with a `429`, which throws `quotaExceeded` until the quota resets ([Errors](#errors)). If an answer ever carries `capReached` true, the library does not let it run on unseen either: a lookup, `myIP` and each batch entry throw `quotaExceeded` for it, never retried, with status 200 and the answer as the error's `result`, so a call can no longer carry on without the fields it was built on:
-
-```swift
-do {
-    let result = try await client.lookup("146.70.116.130")
-    // The answer.
-} catch let error as VPNDetectionError where error.kind == .quotaExceeded && error.status == 200 {
-    // The answer carried capReached: it is the error's result.
-    let capped = error.result
-}
-```
-
-No option turns it off, and catching the error is the one way to carry on. A bogon never raises it, and a `quotaExceeded` with status 429 carries no `result`. Such an answer is cached for a minute and each lookup it serves raises again.
-
-### A value the API adds
-
-A plan's tier, a database's standing and license type, a format, a download's outcome and a user agent's verdict are each a struct with a constant per value this release knows. From 5.0.0, a value the API adds later reads as itself rather than failing the call, so compare with `==` and keep a `default:` in a `switch`:
-
-```swift
-if database.standing == .licensed { /* download it */ }
-database.standing.rawValue  // "licensed", as the API spells it
-database.standing.isKnown   // false for a value added after this release
-Database.Standing.known     // every value this release knows
-```
-
-A format you pass in must be one of `DatabaseFormat.known`; any other is a `badRequest` before a request is made.
-
-### Supplying your own transport
-
-By default the library talks to the API over [AsyncHTTPClient](https://github.com/swift-server/async-http-client), configured to refuse redirects. Anything conforming to `ClientTransport` can take its place. To use `URLSession` on an Apple platform, add [swift-openapi-urlsession](https://github.com/apple/swift-openapi-urlsession) to your own package and hand its transport in:
-
-```swift
-import OpenAPIURLSession
-
-let client = VPNDetectionClient(options: .init(transport: URLSessionTransport()))
-```
-
-One thing to know if you do: the download endpoint answers `302`, and the library follows that redirect itself as a second request rather than letting the transport do it, so a transport that follows redirects would read a whole database into memory before the library ever saw the link. Configure yours not to. The library refuses such a response rather than reading it, but the transfer has already started by then.
-
-Every request, object storage's included, names the library in its `User-Agent` (`vpndetection-swift/6.2.4`), set before it reaches your transport, so a transport that wraps another can put its own name first.
+[Which rule needs which plan](https://docs.vpndetection.io/get-started/plans-and-fields?utm_source=readme&utm_medium=referral&utm_campaign=sdk-swift#a-missing-field-is-not-false).
 
 ## Other Libraries
 

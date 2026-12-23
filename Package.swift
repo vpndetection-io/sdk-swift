@@ -23,6 +23,15 @@ let package = Package(
         // whose own floor is 2.30.0. The floor is 2.37.2, which fixes
         // GHSA-xfxg-9975-pc2j.
         .package(url: "https://github.com/apple/swift-nio-ssl", from: "2.37.2"),
+        // HTTP/2 for every request, already in the graph via async-http-client,
+        // whose own floor is 1.36.0. The floor is 1.45.0, which fixes
+        // GHSA-xvr7-p2c6-j83w, GHSA-4px2-pw77-vc85 and GHSA-q3g2-m552-3r9c.
+        .package(url: "https://github.com/apple/swift-nio-http2", from: "1.45.0"),
+        // Compression and SOCKS for the transport, already in the graph via
+        // async-http-client, whose own floor is 1.26.0. The floor is 1.35.5,
+        // which fixes GHSA-6ph5-fww6-vfwv, GHSA-mq2p-gh4h-r8p6,
+        // GHSA-hxjr-58fq-5qcv and GHSA-phfq-74wg-p8mw.
+        .package(url: "https://github.com/apple/swift-nio-extras", from: "1.35.5"),
         // SHA-256 for the PKCE challenge, which Foundation lacks on Linux.
         // Already in the graph via async-http-client. The floor is 4.5.1,
         // which fixes GHSA-8q93-f6xh-4f6f.
@@ -44,6 +53,8 @@ let package = Package(
                 .product(name: "AsyncHTTPClient", package: "async-http-client"),
                 .product(name: "Crypto", package: "swift-crypto"),
                 .product(name: "NIOSSL", package: "swift-nio-ssl"),
+                .product(name: "NIOHTTP2", package: "swift-nio-http2"),
+                .product(name: "NIOHTTPCompression", package: "swift-nio-extras"),
             ],
             plugins: [
                 .plugin(name: "OpenAPIGenerator", package: "swift-openapi-generator"),

@@ -108,7 +108,7 @@ struct ClientTests {
     @Test("a spent quota is never retried")
     func spentQuotaIsNeverRetried() async throws {
         let stub = StubTransport([
-            "9.9.9.9": .json(["error": "request allowance exceeded"], status: 429),
+            "9.9.9.9": .json(["error": "this organization's quota is used until it resets"], status: 429),
         ])
         let client = client(stub, cache: nil, retries: 5)
 

@@ -5,13 +5,13 @@ import Testing
 @testable import VPNDetection
 
 // A `429` without `Retry-After` is a lookup with no key past its address's
-// allowance for the day, and the batch's whole call. Sent again it is refused
-// again, so it is sent once, however many retries the client has, and reaches
-// the caller as `quotaExceeded` carrying the API's own message. Each case is a
-// real socket counting what reaches it.
+// quota, and the batch's whole call. Sent again before the quota resets it is
+// refused again, so it is sent once, however many retries the client has, and
+// reaches the caller as `quotaExceeded` carrying the API's own message. Each
+// case is a real socket counting what reaches it.
 @Suite("A 429 without Retry-After")
 struct KeylessDayTests {
-    static let message = "lookups without an API key are used up for today; a free key answers on: https://app.vpndetection.io/auth/signup"
+    static let message = "this address's quota without an API key is used until it resets; a free key answers on: https://app.vpndetection.io/auth/signup?utm_source=api&utm_medium=referral&utm_campaign=keyless-limit"
 
     enum Call: String, CaseIterable, Sendable {
         case lookup, myIP, batch

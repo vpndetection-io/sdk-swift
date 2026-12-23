@@ -3,7 +3,7 @@ import Testing
 
 @testable import VPNDetection
 
-// An answer past its organization's allowance is the basics: no `is_vpn`, no
+// An answer past its organization's quota is the basics: no `is_vpn`, no
 // `asn.type`, and `cap_reached` true, which a call raises with the answer as the
 // error's result. `isVpn` is `nil` there, never `false`; one that carries it is
 // read as served, and a null or another JSON type is refused.

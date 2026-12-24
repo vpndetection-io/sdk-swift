@@ -49,4 +49,17 @@ struct IPv6TextTests {
         _ = try await VPNDetectionClient(options: .init(transport: stub)).lookup(text)
         await #expect(stub.calls == [text])
     }
+
+    @Test("the text myip is refused, since sent it asks for the caller's own address", arguments: ["myip", "MyIP"])
+    func myipIsNoAddress(text: String) async throws {
+        let stub = StubTransport.answering(text)
+        let client = VPNDetectionClient(options: .init(transport: stub))
+
+        let failure = await #expect(throws: VPNDetectionError.self) {
+            try await client.lookup(text)
+        }
+
+        #expect(failure?.kind == .badRequest)
+        await #expect(stub.callCount == 0)
+    }
 }

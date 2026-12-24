@@ -144,6 +144,11 @@ public struct VPNDetectionClient: Sendable {
         }
         // Judged, cached and sent as the address it carries.
         let ip = carriedAddress(ip)
+        // Sent as an address it would be `GET /myip`, which answers for the
+        // caller's own, so text a visitor wrote would read as a clean answer.
+        guard ip.lowercased() != "myip" else {
+            throw VPNDetectionError(kind: .badRequest, message: "\"myip\" is not an IP address; myIP() asks for your own")
+        }
         if isBogon(ip) {
             return LookupResult.bogon(ip)
         }

@@ -2,6 +2,21 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.3.0 - 2026-12-24
+
+### Features
+
+- Downloads and metadata carry every member the API serves ([`e46751a`](https://github.com/vpndetection-io/sdk-swift/commit/e46751a830bc427c62b2d5ede9bf78a2de141443))
+
+### Fixes
+
+- Refuse the text "myip" in lookup, which answered about your own address ([`08883ba`](https://github.com/vpndetection-io/sdk-swift/commit/08883bac1398357df9bbe36a13f7d839aa6612cd))
+- Spec 2026.12.23: the API's descriptions rewritten, and the doc comments to match ([`4abe171`](https://github.com/vpndetection-io/sdk-swift/commit/4abe17176e45e81528bd78b6bcd34a711f716896))
+- Download to a file: replace the old file in one step, never remove it first ([`f10fb73`](https://github.com/vpndetection-io/sdk-swift/commit/f10fb736a19814c5d3980973e9c49926bea1c2c0))
+- Read a large AS number on a 32-bit platform without crashing ([`dbd8b5e`](https://github.com/vpndetection-io/sdk-swift/commit/dbd8b5ec933d81340cf148ec4dd699138ae77777))
+- Cache: never mix an address's answer with another's user agent ([`ef46a0e`](https://github.com/vpndetection-io/sdk-swift/commit/ef46a0ec55c818e91cc62ff1076dbc66aa5254b7))
+- Refuse an address whose :: stands for no group ([`e1e6b12`](https://github.com/vpndetection-io/sdk-swift/commit/e1e6b12eb4ae7b26249901c39fd17bbd331f1dc2))
+
 ## 6.2.4 - 2026-12-23
 
 ### Fixes

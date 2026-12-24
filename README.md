@@ -11,7 +11,7 @@ Add the package, whose name is its repository's, and the library inside it:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/vpndetection-io/sdk-swift.git", from: "6.2.4"),
+    .package(url: "https://github.com/vpndetection-io/sdk-swift.git", from: "6.3.0"),
 ],
 targets: [
     .executableTarget(name: "App", dependencies: [

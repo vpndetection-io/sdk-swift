@@ -29,4 +29,41 @@ struct ZoneTests {
         }
         await #expect(stub.batchIps == [publicZoned])
     }
+
+    // The code point rather than the character names a case: a NUL cuts the report.
+    @Test("a zone holding any text shares no cache entry with another address's agent", arguments: [0x20, 0])
+    func aZoneSharesNoEntryWithAnAgent(separator: Int) async throws {
+        let zoned = "2606:4700:4700::1111%a"
+        let lookalike = zoned + String(UnicodeScalar(UInt8(separator))) + "agent"
+        // Serialized rather than templated, so a control character is escaped.
+        let stub = StubTransport([
+            zoned: .json(["ip": zoned, "is_vpn": false]),
+            lookalike: .json(["ip": lookalike, "is_vpn": false]),
+        ])
+        let client = VPNDetectionClient(options: .init(retries: 0, transport: stub))
+
+        _ = try await client.lookup(lookalike)
+        let result = try await client.lookup(zoned, userAgent: "agent")
+
+        #expect(result.ip == zoned)
+        await #expect(stub.callCount == 2)
+    }
+
+    // Sharing one key, the batch waited on a request it had never sent.
+    @Test("a batch holding both sends both", .timeLimit(.minutes(1)))
+    func aBatchHoldingBothSendsBoth() async throws {
+        let zoned = "2606:4700:4700::1111%a"
+        let lookalike = zoned + "\u{0}agent"
+        let stub = StubTransport([
+            zoned: .json(["ip": zoned, "is_vpn": false]),
+            lookalike: .json(["ip": lookalike, "is_vpn": false]),
+        ])
+        let client = VPNDetectionClient(options: .init(retries: 0, transport: stub))
+
+        let results = try await client.lookupBatch([lookalike, zoned], userAgents: [zoned: "agent"])
+
+        #expect(try results[zoned]?.get().ip == zoned)
+        #expect(try results[lookalike]?.get().ip == lookalike)
+        await #expect(stub.batchIps.count == 2)
+    }
 }

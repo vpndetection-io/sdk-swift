@@ -35,4 +35,18 @@ struct IPv6TextTests {
         #expect(carriedAddress("::FFFF:8.8.8.8") == "8.8.8.8")
         #expect(carriedAddress("::ffff:10.0.0.1") == "10.0.0.1")
     }
+
+    @Test("a `::` that stands for no group makes no address, so it is sent as written")
+    func aRunOfNoGroupsIsNoAddress() async throws {
+        for text in ["2606:4700:1:2::3:4:5:6", "fe80::1:2:3:4:5:6:7", "2606:1.2.3.4::1"] {
+            #expect(V6Address(text) == nil, "\(text)")
+            #expect(carriedAddress(text) == text, "\(text)")
+            #expect(isBogon(text) == false, "\(text)")
+        }
+        #expect(carriedAddress("2606:2:3:4:5:6:7::") == "2606:2:3:4:5:6:7:0")
+        let text = "2606:4700:1:2::3:4:5:6"
+        let stub = StubTransport.answering(text)
+        _ = try await VPNDetectionClient(options: .init(transport: stub)).lookup(text)
+        await #expect(stub.calls == [text])
+    }
 }

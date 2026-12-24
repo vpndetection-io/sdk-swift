@@ -724,7 +724,7 @@ extension SatelliteDetail {
     init(_ wire: Components.Schemas.SatelliteDetail) {
         self.init(
             provider: wire.provider, providerName: wire.providerName, orbit: wire.orbit,
-            segment: wire.segment, country: wire.country, asn: wire.asn.map { Int($0) },
+            segment: wire.segment, country: wire.country, asn: wire.asn.map(Int.init(asNumber:)),
             confidence: wire.confidence,
         )
     }
@@ -860,7 +860,7 @@ extension Location {
 
 extension Asn {
     init(_ wire: WireAsn) {
-        self.asn = Int(wire.asn)
+        self.asn = Int(asNumber: wire.asn)
         self.name = wire.name
         self.domain = wire.domain
         self.type = wire.type
@@ -973,4 +973,13 @@ private func requiredDate(_ value: String, _ member: String) throws -> String {
         throw VPNDetectionError.unreadable("\(member) \(value.debugDescription) is no YYYY-MM-DD date")
     }
     return value
+}
+
+extension Int {
+    /// An AS number as the spec types it (`format: int64`). Every AS number fits a
+    /// 64-bit `Int`; where `Int` is 32 bits (watchOS's `arm64_32`) one past
+    /// `Int.max` is held at `Int.max` rather than trapping the caller's process.
+    init(asNumber value: Int64) {
+        self.init(clamping: value)
+    }
 }

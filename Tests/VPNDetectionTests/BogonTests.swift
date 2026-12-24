@@ -2,11 +2,9 @@ import Testing
 
 @testable import VPNDetection
 
-/// Prefix arithmetic the shared corpus cannot reach.
+/// Prefix boundaries, kept beside the corpus's own.
 ///
-/// The corpus pins addresses that sit comfortably inside or outside a range,
-/// so a mask that is a bit too wide or too narrow still answers all of them
-/// correctly. These are the pairs either side of a boundary, chosen to exercise
+/// These are the pairs either side of a boundary, chosen to exercise
 /// prefixes in the high half and one exactly at 64. No prefix in the low half
 /// has a public neighbour since `::/3` became a bogon, so none is pinned.
 @Suite("Bogon prefixes")

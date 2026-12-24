@@ -65,13 +65,13 @@ public struct Entitlement: Sendable, Hashable {
         public let requests: Int64
         /// What the plan includes. Zero on a plan that includes none.
         public let quota: Int64
-        /// Where the plan's answers stop: past it, a key is refused with a
-        /// `429` without `Retry-After`, uncharged, until the window ends or the
+        /// The count at which lookups stop: from there on a key is refused with a
+        /// `429` without `Retry-After`, uncounted, until the window ends or the
         /// cap is raised, and a lookup raises ``VPNDetectionErrorKind/quotaExceeded``.
-        /// On the free plan it is the quota. `nil` means NEVER, which is the
-        /// normal state of a paid plan with no overage cap and is not the same
-        /// as zero. Above the quota and below this, requests are served and
-        /// billed as overage.
+        /// It is the quota, or with overage on, the quota and as much more as the
+        /// overage cap pays for. `nil` means NEVER, since overage is on without a
+        /// cap, and is not the same as zero. Above the quota and below this,
+        /// requests are served and billed as overage.
         public let hardLimit: Int64?
         /// When the current quota's window began.
         public let windowStart: Date

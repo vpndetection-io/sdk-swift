@@ -173,8 +173,9 @@ public struct ProxyDetail: Sendable, Hashable {
     public let lastSeen: String?
     /// How many times the address was observed in the pool during the window.
     public let hits: Int?
-    /// The share of days in the window on which the address was seen, as a
-    /// percentage. A high value means a stable pool member rather than a one-off.
+    /// The share of days in the window on which the address was in the proxy
+    /// network that had it the most, as a percentage. A high value means a stable
+    /// pool member rather than a one-off.
     public let hitsDaysPct: Int?
     /// How many distinct proxy networks this address was seen in.
     public let providersNum: Int?

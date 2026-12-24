@@ -315,8 +315,9 @@ public struct VPNDetectionClient: Sendable {
     /// as its lookup would be.
     ///
     /// Throws only when cancelled, or when ``BatchOptions/concurrency`` is below
-    /// 1 or ``BatchOptions/timeout`` is a bound no attempt could meet, each
-    /// refused as ``VPNDetectionErrorKind/badRequest`` before any request.
+    /// 1, ``BatchOptions/retries`` is below 0 or ``BatchOptions/timeout`` is a
+    /// bound no attempt could meet, each refused as
+    /// ``VPNDetectionErrorKind/badRequest`` before any request.
     public func lookupBatch(
         _ ips: some Sequence<String>, options: BatchOptions = BatchOptions(),
     ) async throws -> BatchResults {

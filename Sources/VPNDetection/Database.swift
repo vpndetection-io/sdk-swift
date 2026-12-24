@@ -6,7 +6,8 @@ import OpenAPIRuntime
 /// it arrives.
 public typealias DownloadSink = (ArraySlice<UInt8>) async throws -> Void
 
-/// The licensed dataset downloads. Access is granted by contract, not self-serve.
+/// The database downloads. Every organization can download Tor IP, Relay IP and
+/// Relay Provider from the start, and the others need a license.
 ///
 /// Reached as ``VPNDetectionClient/database``; there is no reason to build one
 /// directly.
@@ -29,7 +30,8 @@ public struct DatabaseAPI: Sendable {
         self.timeout = timeout
     }
 
-    /// The dataset families your organization is licensed to download.
+    /// Every database your organization can see, whether it has a license for it
+    /// or not. Each one's ``Database/standing`` says which are licensed.
     ///
     /// - Parameter timeout: Overrides the client's ``VPNDetectionClient/Options/timeout``
     ///   for each attempt of this call.
@@ -360,7 +362,7 @@ public struct DatabaseFormat: Vocabulary {
     public static let known: [DatabaseFormat] = [.csvgz, .mmdb]
 }
 
-/// One dataset FAMILY your organization holds a license for.
+/// One dataset FAMILY, and your organization's license for it, if it has one.
 ///
 /// A license is held against the family, while a download names a version, so
 /// the IDs the download and checksum methods take come from ``versions`` rather
@@ -382,7 +384,8 @@ public struct Database: Sendable, Hashable {
     /// ``renewsAt``. `nil` whenever that is, and when the agreement records no
     /// notice period.
     public let noticeDueAt: Date?
-    /// False when the license has lapsed; downloads are refused.
+    /// Whether you can download it now. False before the license starts, once
+    /// it has ended, and when you have none.
     public let inTerm: Bool
     public let standing: Standing
     /// An Open database: free under CC BY-SA 4.0, so credit VPNDetection and
@@ -417,11 +420,12 @@ public struct Database: Sendable, Hashable {
             self.rawValue = rawValue
         }
 
-        /// A term that has ended.
+        /// A license that has ended, or one that starts on a day still to come,
+        /// which ``Database/starts`` says.
         public static let expired = Standing(rawValue: "expired")
         /// A live grant.
         public static let licensed = Standing(rawValue: "licensed")
-        /// Published, but never bought.
+        /// No license.
         public static let unlicensed = Standing(rawValue: "unlicensed")
 
         public static let known: [Standing] = [.expired, .licensed, .unlicensed]

@@ -455,6 +455,10 @@ public struct DatabaseMetadata: Sendable, Hashable {
     public let sample: [String: [[String: JSONValue]]]
     /// Bytes per format.
     public let size: [String: Int64]
+    /// Bytes per format of the evaluation sample, where one is published.
+    public let sampleSize: [String: Int64]
+    /// Row count in the evaluation sample, or `nil` when none is published.
+    public let sampleEntries: Int64?
 }
 
 /// One column of a dataset, as published.
@@ -469,9 +473,21 @@ public struct Download: Sendable, Hashable {
     public let datasetId: String
     public let format: String
     public let outcome: Outcome
+    /// Whether it was the evaluation sample and not the database itself.
+    public let sample: Bool
     public let bytes: Int64?
-    /// Whether the dataset is an Open one, free under CC BY-SA 4.0.
+    /// True when you downloaded an Open database, free under CC BY-SA 4.0. It is
+    /// false for a sample of one, and for one delivered to your storage.
     public let open: Bool
+    /// The HTTP status the request was answered with.
+    public let httpStatus: Int?
+    /// The ID of the key that asked, or `nil` for a download from the console and
+    /// for a file delivered to your storage.
+    public let apikeyId: String?
+    /// The address the request came from.
+    public let clientIp: String?
+    /// The request's `User-Agent`.
+    public let userAgent: String?
     public let created: Date
 
     /// How the attempt ended. An outcome this release was not built with reads
@@ -568,6 +584,8 @@ extension DatabaseMetadata {
             rows.map { $0.value.mapValues(JSONValue.init) }
         }
         self.size = wire.size?.additionalProperties ?? [:]
+        self.sampleSize = wire.sampleSize?.additionalProperties ?? [:]
+        self.sampleEntries = wire.sampleEntries.map(Int64.init)
     }
 }
 
@@ -584,8 +602,13 @@ extension Download {
         self.datasetId = wire.datasetId
         self.format = wire.format
         self.outcome = try vocabulary(wire.outcome, "outcome")
+        self.sample = wire.sample
         self.bytes = wire.bytes
         self.open = wire.open
+        self.httpStatus = wire.httpStatus
+        self.apikeyId = wire.apikeyId
+        self.clientIp = wire.clientIp
+        self.userAgent = wire.userAgent
         self.created = wire.created
     }
 }

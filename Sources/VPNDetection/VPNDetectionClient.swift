@@ -768,14 +768,14 @@ private struct BatchEnvelope: Decodable {
     }
 }
 
-/// One entry of a batch's `results`: the generated answer, unless its `is_vpn` is
-/// a null, which the generated reader would take for the member left out.
+/// One entry of a batch's `results`: the generated answer, unless a member of it
+/// is a null, which the generated reader would take for the member left out.
 private struct ServedAnswer: Decodable {
     let answer: Components.Schemas.LookupResponse
 
     init(from decoder: any Decoder) throws {
-        if let probe = try? IsVpnProbe(from: decoder), probe.isNull {
-            throw VPNDetectionError.unreadable("is_vpn is null")
+        if let member = (try? NullProbe(from: decoder))?.member {
+            throw VPNDetectionError.unreadable("\(member) is null")
         }
         answer = try Components.Schemas.LookupResponse(from: decoder)
     }

@@ -206,14 +206,15 @@ struct ErrorMiddleware: ClientMiddleware {
     }
 }
 
-/// Refuses a lookup answer whose `is_vpn` is a served null.
+/// Refuses a lookup answer that serves one of its members as a null.
 ///
-/// `is_vpn` is optional in the spec, which requires `ip` alone, and the
-/// generated reader takes a null for an optional member as an absent one. A null is a
+/// The spec requires `ip` alone and lets no member be null, while the generated
+/// reader takes a null for an optional member as an absent one. A null is a
 /// member present and wrong, as a number or a string is, so it fails here as
-/// they do in the reader: a retried server error carrying the status. Only the
-/// two single lookups pass through; a batch's entries are read in
-/// ``BatchEnvelope``, and the answer reaches the generated reader whole.
+/// they do in the reader: a retried server error carrying the status. A member
+/// the spec does not name is ignored. Only the two single lookups pass through;
+/// a batch's entries are read in ``BatchEnvelope``, and the answer reaches the
+/// generated reader whole.
 struct AnswerMiddleware: ClientMiddleware {
     func intercept(
         _ request: HTTPRequest,
@@ -239,25 +240,21 @@ struct AnswerMiddleware: ClientMiddleware {
                 status: Int(response.status.code),
             )
         }
-        if let probe = try? JSONDecoder().decode(IsVpnProbe.self, from: Data(bytes)), probe.isNull {
-            throw VPNDetectionError.unreadable("is_vpn is null")
+        if let member = (try? JSONDecoder().decode(NullProbe.self, from: Data(bytes)))?.member {
+            throw VPNDetectionError.unreadable("\(member) is null")
         }
         return (response, HTTPBody(Array(bytes)))
     }
 }
 
-/// Whether an answer carries `is_vpn` as a null, which is neither a boolean nor
-/// the member left out.
-struct IsVpnProbe: Decodable {
-    let isNull: Bool
+/// A member of an answer that is served as a null, or nil.
+struct NullProbe: Decodable {
+    let member: String?
 
-    private enum Keys: String, CodingKey {
-        case isVpn = "is_vpn"
-    }
-
+    // `allKeys` holds only the keys the generated answer names.
     init(from decoder: any Decoder) throws {
-        let members = try decoder.container(keyedBy: Keys.self)
-        isNull = try members.contains(.isVpn) && members.decodeNil(forKey: .isVpn)
+        let members = try decoder.container(keyedBy: Components.Schemas.LookupResponse.CodingKeys.self)
+        member = try members.allKeys.first { try members.decodeNil(forKey: $0) }?.rawValue
     }
 }
 

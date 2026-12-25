@@ -161,7 +161,8 @@ public struct DatabaseAPI: Sendable {
                 }
                 // The header as served: the generated `found.headers.location` is
                 // percent-decoded, which changes what the link's signature covers.
-                guard let location = served.location, let url = URL(string: location) else {
+                guard let location = served.location, let url = URL(string: location), hasDialablePort(url)
+                else {
                     throw VPNDetectionError(
                         kind: .serverError,
                         message: "the download redirect carried no usable Location header",
@@ -251,12 +252,11 @@ public struct DatabaseAPI: Sendable {
 
     /// Download one dataset file and hand back its bytes.
     ///
-    /// **This holds the entire file in memory**, and the catalog spans five
-    /// orders of magnitude: `cdn_ip_v1` is 10 KB while `resproxy_ip_90d_v1` is
-    /// 1.79 GB of csv.gz, which will cost you that much resident memory and can
-    /// fail outright. Reach for this at the small end, where the bytes are going
-    /// straight into a parser; use ``download(_:format:to:)`` for anything you
-    /// have not measured.
+    /// **This holds the entire file in memory**, and a dataset can run to
+    /// gigabytes: `resproxy_ip_90d_v1` is 1.79 GB of csv.gz, which will cost you
+    /// that much resident memory and can fail outright. Reach for this on the
+    /// small ones, where the bytes are going straight into a parser; use
+    /// ``download(_:format:to:)`` for anything you have not measured.
     public func downloadBytes(_ id: String, format: DatabaseFormat) async throws -> Data {
         try await downloadBytes(id, format: format, build: nil)
     }
@@ -324,6 +324,17 @@ private func replace(_ destination: URL, with source: URL) throws {
     guard rename(source.path, destination.path) == 0 else {
         throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
+}
+
+// Foundation reads any run of digits as a port, and the transport traps on one
+// past 65535 rather than failing. A port past `Int.max` reads as no port at all.
+private func hasDialablePort(_ url: URL) -> Bool {
+    guard let components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+        components.rangeOfPort != nil
+    else {
+        return true
+    }
+    return components.port.map { $0 <= 65535 } ?? false
 }
 
 // A transport is handed a base URL and a path, so the presigned URL has to come

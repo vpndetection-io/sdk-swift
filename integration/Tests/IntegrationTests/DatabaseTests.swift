@@ -13,13 +13,13 @@ import VPNDetection
 /// through CI.
 @Suite("Staging database downloads")
 struct DatabaseTests {
-    /// The max organization licenses `cdn_ip` for redistribution, and at ~10 KB
-    /// it is the only dataset small enough to move in CI.
+    /// The max organization licenses `cdn_ip` for redistribution, and it is small
+    /// enough to move in CI.
     static let datasetId = "cdn_ip_v1"
     static let format = DatabaseFormat.csvgz
-    /// 8 MiB against a ~10 KB dataset. Three orders of magnitude of headroom, so
-    /// tripping it means the suite is pointed somewhere unintended, which is
-    /// exactly when a transfer must not go ahead.
+    /// 8 MiB, far more than this dataset weighs, so tripping it means the suite is
+    /// pointed somewhere unintended, which is exactly when a transfer must not go
+    /// ahead.
     static let ceiling: Int64 = 8 * 1024 * 1024
     /// A real catalogue ID the max organization holds no license for.
     static let unlicensedId = "hosting_ip_v1"

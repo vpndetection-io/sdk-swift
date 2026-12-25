@@ -67,10 +67,19 @@ function main() {
 
 # `git ls-remote` reads the same tags SwiftPM resolves from, so the range is
 # evaluated against exactly what a consumer would get. A repo with no matching
-# tag and a repo with no tags at all mean the same thing here.
+# tag, one with no tags at all and one GitHub doesn't hold mean the same thing
+# here. A query that failed means none of them, so it fails the run.
 function published_versions() {
     local refs tag
-    refs="$(git ls-remote --tags --refs "$PACKAGE_URL" 2>/dev/null || true)"
+    if ! refs="$(GIT_TERMINAL_PROMPT=0 LC_ALL=C git ls-remote --tags --refs "$PACKAGE_URL" 2>&1)" ; then
+        # GitHub answers for a repository it doesn't hold by asking who you are,
+        # or, when told, with "not found".
+        if grep -qE "could not read Username for 'https://github\.com'|repository '.*' not found" <<< "$refs" ; then
+            return 0
+        fi
+        echo "FAILED: could not read the tags of ${PACKAGE_URL}: ${refs}" >&2
+        exit 1
+    fi
     # Not a pipeline: a `while` whose last iteration skips a tag exits non-zero,
     # which `set -e` would read as the lookup itself having failed.
     while read -r tag ; do

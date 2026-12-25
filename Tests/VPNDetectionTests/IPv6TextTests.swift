@@ -46,8 +46,11 @@ struct IPv6TextTests {
         #expect(carriedAddress("2606:2:3:4:5:6:7::") == "2606:2:3:4:5:6:7:0")
         let text = "2606:4700:1:2::3:4:5:6"
         let stub = StubTransport.answering(text)
-        _ = try await VPNDetectionClient(options: .init(transport: stub)).lookup(text)
-        await #expect(stub.calls == [text])
+        let failure = await #expect(throws: VPNDetectionError.self) {
+            try await VPNDetectionClient(options: .init(transport: stub)).lookup(text)
+        }
+        #expect(failure?.kind == .badRequest)
+        await #expect(stub.callCount == 0)
     }
 
     @Test("the text myip is refused, since sent it asks for the caller's own address", arguments: ["myip", "MyIP"])

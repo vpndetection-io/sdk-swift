@@ -101,10 +101,12 @@ public struct VPNDetectionClient: Sendable {
 
     /// Classify one address.
     ///
-    /// A bogon is answered locally and never reaches the network. Everything
-    /// else is served, then cached for this instance. An IPv6 address is cached
-    /// and sent in its canonical text (RFC 5952), so its spellings are one entry
-    /// and one request, and an IPv4-mapped one is the IPv4 address it carries.
+    /// A bogon is answered locally and never reaches the network. Text that is no
+    /// IP address is refused as ``VPNDetectionErrorKind/badRequest``, with
+    /// nothing sent. Every other address is asked of the API, then cached for
+    /// this instance. An IPv6 address is cached and sent in its canonical text
+    /// (RFC 5952), so its spellings are one entry and one request, and an
+    /// IPv4-mapped one is the IPv4 address it carries.
     ///
     /// Throws ``VPNDetectionErrorKind/quotaExceeded``, never retried, when the
     /// organization's quota is spent: a `429` without `Retry-After`, until the
@@ -144,13 +146,14 @@ public struct VPNDetectionClient: Sendable {
         }
         // Judged, cached and sent as the address it carries.
         let ip = carriedAddress(ip)
-        // Sent as an address it would be `GET /myip`, which answers for the
-        // caller's own, so text a visitor wrote would read as a clean answer.
-        guard ip.lowercased() != "myip" else {
-            throw VPNDetectionError(kind: .badRequest, message: "\"myip\" is not an IP address; myIP() asks for your own")
-        }
         if isBogon(ip) {
             return LookupResult.bogon(ip)
+        }
+        // The address is the request's path, so other text can be another call:
+        // `myip` answers for the caller's own address. The message leaves the text
+        // out, since a visitor may have written it.
+        guard isAddress(ip) else {
+            throw VPNDetectionError(kind: .badRequest, message: "not a valid IP address")
         }
         let userAgent = agent(userAgent)
         guard let cache else {

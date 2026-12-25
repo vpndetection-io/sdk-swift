@@ -62,7 +62,8 @@ func unmapped(_ ip: String) -> String {
 /// request. A bogon is answered locally and stays as passed, bar the unmapping,
 /// so its answer's `ip` is what it always was. An IPv4 address, an address with a
 /// zone and text that is no address are returned as given: a zoned bogon is
-/// answered under that text, and what is no bogon is for the API to judge.
+/// answered under that text, and what is no bogon is for the call or the API to
+/// judge.
 func carriedAddress(_ ip: String) -> String {
     let ip = unmapped(ip)
     guard ip.contains(":"), !isBogon(ip), let address = V6Address(ip) else {
@@ -212,6 +213,17 @@ struct V6Address: Hashable {
         }
         return hex(groups[..<best.start]) + "::" + hex(groups[(best.start + best.length)...])
     }
+}
+
+/// Whether a lookup may send a string that is no bogon: an IPv4 or an IPv6
+/// address, the latter with or without a zone. An octet with a leading zero is
+/// refused, as the API refuses it, though ``isBogon(_:)`` reads one.
+func isAddress(_ ip: String) -> Bool {
+    let ip = unzoned(ip)
+    if ip.contains(":") {
+        return V6Address(ip) != nil
+    }
+    return v4ToInt(ip) != nil && ip.split(separator: ".").allSatisfy { $0 == "0" || !$0.hasPrefix("0") }
 }
 
 func v4ToInt(_ ip: String) -> UInt32? {

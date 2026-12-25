@@ -12,6 +12,9 @@ struct Corpus: Decodable, Sendable {
     let isBogon: [BogonCase]
     let ipv4Mapped: [MappedCase]
     let ipv6Spellings: [SpellingCase]
+    let notAddresses: NotAddresses
+    let retryAfter: RetryAfter
+    let unreadable: Unreadable
     let bogonResponse: BogonResponse
     let lookup: [LookupCase]
     let errors: [ErrorCase]
@@ -53,6 +56,43 @@ struct Corpus: Decodable, Sendable {
         let carries: String
         let ips: [String]
         let why: String
+    }
+
+    /// Text `lookup` refuses with nothing sent, and the error it raises.
+    struct NotAddresses: Decodable, Sendable {
+        let expect: Expect
+        let texts: [String]
+
+        struct Expect: Decodable, Sendable {
+            let kind: String
+            let retryable: Bool
+            let requests: Int
+            let message: String
+        }
+    }
+
+    /// `Retry-After` values on a 429: `wait`, `backoff` or `quota`.
+    struct RetryAfter: Decodable, Sendable {
+        let status: Int
+        let body: JSONValue
+        let cases: [Case]
+
+        struct Case: Decodable, Sendable {
+            let value: String
+            let expect: String
+        }
+    }
+
+    /// 200 bodies: the controls answer, and each case is a retried server error.
+    struct Unreadable: Decodable, Sendable {
+        let status: Int
+        let controls: [Case]
+        let cases: [Case]
+
+        struct Case: Decodable, Sendable {
+            let name: String
+            let text: String
+        }
     }
 
     /// The bogon answer's two lists, and in `members` every other key the corpus

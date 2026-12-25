@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.4.0 - 2026-12-25
+
+### Fixes
+
+- lookup refuses text that is no IP address, with nothing sent ([`fd5d29a`](https://github.com/vpndetection-io/sdk-swift/commit/fd5d29a4cfe43dfbf3adf669972e7d3e326a2ce9))
+- Download: a link to a port past 65535 is a server error, not a crash ([`00c8913`](https://github.com/vpndetection-io/sdk-swift/commit/00c891321d18da262777e2e7d5d678977d07822c))
+- Refuse an answer that serves a detail object or list as null ([`27268dc`](https://github.com/vpndetection-io/sdk-swift/commit/27268dcbb00b1e1dbefe6c328e1201f872ea084c))
+
 ## 6.3.0 - 2026-12-24
 
 ### Features

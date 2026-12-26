@@ -13,16 +13,25 @@ struct NestedNullTests {
         #""dcproxy":{"hits":null}"#,
         #""pubproxy":{"protocols":null}"#,
         #""ispproxy":{"confidence":null}"#,
-        #""location":{"city":null}"#,
+        located("city"),
+        located("region"),
         #""asn":{"asn":15169,"name":"x","domain":"x","type":null,"prefix":"x","country":"US","rpki_status":"valid"}"#,
-        #""company":{"name":null}"#,
-        #""abuse":{"email":null}"#,
+        #""company":{"name":"x","domain":"x","type":null}"#,
+        #""abuse":{"email":"x","phone":null}"#,
         #""bot":{"verified":null}"#,
         #""carrier":{"name":null}"#,
         #""web":[{"category":null}]"#,
         #""user_agent":{"agent":"x","kind":"bot","verdict":null}"#,
         #""hostname":null"#,
     ]
+
+    // A location holding every member the spec requires, and `member` as a null: short of one
+    // it would be refused for that instead.
+    static func located(_ member: String) -> String {
+        #""location":{"continent":"NA","continent_name":"x","country":"US","country_name":"x","timezone":"x","#
+            + #""currency_code":"USD","currency_name":"x","currency_symbol":"$","flag_emoji":"x","flag_unicode":"x","#
+            + #""\#(member)":null}"#
+    }
 
     @Test("a single lookup refuses it as a server error, retried", arguments: nulled)
     func aLookupRefusesIt(member: String) async throws {

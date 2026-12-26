@@ -240,22 +240,45 @@ struct AnswerMiddleware: ClientMiddleware {
                 status: Int(response.status.code),
             )
         }
-        if let member = (try? JSONDecoder().decode(NullProbe.self, from: Data(bytes)))?.member {
-            throw VPNDetectionError.unreadable("\(member) is null")
+        if let marked = markingNulls(Data(bytes)),
+            (try? answerDecoder().decode(Components.Schemas.LookupResponse.self, from: marked)) == nil
+        {
+            throw VPNDetectionError.unreadable("a member is null")
         }
         return (response, HTTPBody(Array(bytes)))
     }
 }
 
-/// A member of an answer that is served as a null, or nil.
-struct NullProbe: Decodable {
-    let member: String?
-
-    // `allKeys` holds only the keys the generated answer names.
-    init(from decoder: any Decoder) throws {
-        let members = try decoder.container(keyedBy: Components.Schemas.LookupResponse.CodingKeys.self)
-        member = try members.allKeys.first { try members.decodeNil(forKey: $0) }?.rawValue
+/// `json` with every `null` written as `[[]]`, which no member of an answer can
+/// hold, or nil where it has none. The generated reader takes a null for an
+/// optional member left out, at any depth, so an answer holding one is read again
+/// like this: that fails under a name the spec has, and any other is still ignored.
+func markingNulls(_ json: Data) -> Data? {
+    var marked = Data(capacity: json.count)
+    var found = false
+    var quoted = false
+    var escaped = false
+    var skipping = 0
+    for byte in json {
+        if skipping > 0 {
+            skipping -= 1
+            continue
+        }
+        if quoted {
+            quoted = escaped || byte != UInt8(ascii: "\"")
+            escaped = !escaped && byte == UInt8(ascii: "\\")
+        } else if byte == UInt8(ascii: "n") {
+            // Only `null` starts with an `n` outside a string.
+            marked.append(contentsOf: "[[]]".utf8)
+            found = true
+            skipping = 3
+            continue
+        } else {
+            quoted = byte == UInt8(ascii: "\"")
+        }
+        marked.append(byte)
     }
+    return found ? marked : nil
 }
 
 /// The `Location` a download redirect carried, exactly as served.

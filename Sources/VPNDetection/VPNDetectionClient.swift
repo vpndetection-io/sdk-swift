@@ -543,15 +543,19 @@ public struct VPNDetectionClient: Sendable {
         else {
             throw unreadable("the response")
         }
+        // An entry that reads here only with its nulls in place holds one (``markingNulls``).
+        let marked = markingNulls(Data(bytes)).map {
+            (try? answerDecoder().decode(BatchAnswers.self, from: $0))?.results ?? [:]
+        }
         var answers: [String: BatchResults.Outcome] = [:]
         for ip in chunk {
             if let entry = envelope.results?[ip] {
-                guard let served = entry.value else {
+                guard let served = entry.value, marked == nil || marked?[ip]?.value != nil else {
                     answers[ip] = .failure(unreadable("the entry for \(ip)"))
                     continue
                 }
                 do {
-                    answers[ip] = .success(try LookupResult(served.answer))
+                    answers[ip] = .success(try LookupResult(served))
                 } catch {
                     answers[ip] = .failure(VPNDetectionError.wrapping(error))
                 }
@@ -755,7 +759,7 @@ private func withoutTrailingSlashes(_ url: URL) -> URL {
 /// A batch's answer with each entry kept apart, so one the client cannot read
 /// fails only its own address.
 private struct BatchEnvelope: Decodable {
-    var results: [String: Entry<ServedAnswer>]?
+    var results: [String: Entry<Components.Schemas.LookupResponse>]?
     var errors: [String: Entry<Components.Schemas.BatchLookupError>]?
 
     /// One entry, or nil where it could not be read.
@@ -768,22 +772,14 @@ private struct BatchEnvelope: Decodable {
     }
 }
 
-/// One entry of a batch's `results`: the generated answer, unless a member of it
-/// is a null, which the generated reader would take for the member left out.
-private struct ServedAnswer: Decodable {
-    let answer: Components.Schemas.LookupResponse
-
-    init(from decoder: any Decoder) throws {
-        if let member = (try? NullProbe(from: decoder))?.member {
-            throw VPNDetectionError.unreadable("\(member) is null")
-        }
-        answer = try Components.Schemas.LookupResponse(from: decoder)
-    }
+/// A batch's `results` alone: a null in its `errors` must not fail the read.
+private struct BatchAnswers: Decodable {
+    var results: [String: BatchEnvelope.Entry<Components.Schemas.LookupResponse>]?
 }
 
 /// Reads an answer as the generated client does, its dates through the same
 /// transcoder.
-private func answerDecoder() -> JSONDecoder {
+func answerDecoder() -> JSONDecoder {
     let decoder = JSONDecoder()
     let transcoder = RFC3339DateTranscoder()
     decoder.dateDecodingStrategy = .custom { decoder in

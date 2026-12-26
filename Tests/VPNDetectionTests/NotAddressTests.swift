@@ -30,6 +30,24 @@ struct NotAddressTests {
         }
     }
 
+    // Read as decimal, `010.8.8.8` is inside 10.0.0.0/8 and was answered as a clean private address.
+    @Test("an IPv4 part with a leading zero is no address, a private-looking one included")
+    func aZeroPaddedPartIsNoAddress() async throws {
+        for text in ["010.8.8.8", "010.0.0.1", "127.000.000.001", "::ffff:010.8.8.8", "::ffff:08.8.8.8"] {
+            let stub = StubTransport.answering(text)
+            let client = VPNDetectionClient(options: .init(transport: stub))
+
+            let failure = await #expect(throws: VPNDetectionError.self, "\(text)") {
+                try await client.lookup(text)
+            }
+
+            #expect(failure?.kind == .badRequest, "\(text)")
+            #expect(failure?.status == nil, "\(text)")
+            #expect(!isBogon(text), "\(text)")
+            await #expect(stub.callCount == 0, "\(text)")
+        }
+    }
+
     @Test("an address in every spelling the API takes is still sent or answered")
     func addressesAreStillTaken() async throws {
         let texts = corpus.ipv6Spellings.flatMap(\.ips) + corpus.ipv4Mapped.map(\.ip) + [

@@ -2,6 +2,13 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.4.1 - 2026-12-26
+
+### Fixes
+
+- Refuse an IPv4 address written with leading zeros, such as 010.8.8.8 ([`c24cd62`](https://github.com/vpndetection-io/sdk-swift/commit/c24cd62f33cb40d5d40398b8313d500bee07a476))
+- Refuse an answer that serves a member of a detail object as null ([`4cf073e`](https://github.com/vpndetection-io/sdk-swift/commit/4cf073e5d1a5a3a67eb4a456826388325b2f813b))
+
 ## 6.4.0 - 2026-12-25
 
 ### Fixes

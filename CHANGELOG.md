@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.4.2 - 2026-12-27
+
+### Fixes
+
+- Printing or dumping a client, a token or a sign-in shows no secret ([`f1e49ac`](https://github.com/vpndetection-io/sdk-swift/commit/f1e49ac229b83770e1ea7c10d6c69ce0524966fa))
+- Download: no error holds any part of the signed link ([`2889b43`](https://github.com/vpndetection-io/sdk-swift/commit/2889b43a4bda4cea4c98f012234f53fba3f8f866))
+- A port past 65535 in the base URL is a bad request, not a crash ([`70a72bb`](https://github.com/vpndetection-io/sdk-swift/commit/70a72bb79b7c3099aad3ff0a4ef2da17093fca01))
+
 ## 6.4.1 - 2026-12-26
 
 ### Fixes

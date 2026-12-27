@@ -167,7 +167,11 @@ extension VPNDetectionError {
             }
             return wrapping(client.underlyingError)
         }
-        return VPNDetectionError(kind: .network, message: "\(error)")
+        // A transport may quote the URL it was given, a login in the base URL included.
+        let words = "\(error)".replacingOccurrences(
+            of: #"://[^/?#\s]*@"#, with: "://", options: .regularExpression,
+        )
+        return VPNDetectionError(kind: .network, message: words)
     }
 }
 

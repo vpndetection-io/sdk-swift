@@ -717,6 +717,46 @@ extension VPNDetectionClient {
     }
 }
 
+// Swift prints and dumps a value by walking everything it stores, the API key in the
+// client's middleware among them, so each type that holds one says what it shows.
+extension VPNDetectionClient: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String { "VPNDetectionClient(baseURL: \(withoutLogin(baseURL)))" }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror {
+        Mirror(self, children: ["baseURL": withoutLogin(baseURL)], displayStyle: .struct)
+    }
+}
+
+extension VPNDetectionClient.Options: CustomStringConvertible, CustomDebugStringConvertible, CustomReflectable {
+    public var description: String {
+        "VPNDetectionClient.Options(apiKey: \(apiKey == nil ? "nil" : "hidden"), baseURL: \(withoutLogin(baseURL)))"
+    }
+    public var debugDescription: String { description }
+    public var customMirror: Mirror {
+        Mirror(
+            self,
+            children: [
+                "apiKey": apiKey == nil ? "nil" : "hidden", "baseURL": withoutLogin(baseURL),
+                "cache": cache as Any, "concurrency": concurrency, "retries": retries, "timeout": timeout,
+                "transport": transport.map { "\(type(of: $0))" } ?? "default",
+            ],
+            displayStyle: .struct,
+        )
+    }
+}
+
+// A base URL as this library prints it and puts in a browser's link: with no login,
+// which is for the server alone.
+func withoutLogin(_ url: URL) -> String {
+    guard url.user != nil || url.password != nil else {
+        return url.absoluteString
+    }
+    var parts = URLComponents(url: url, resolvingAgainstBaseURL: true)
+    parts?.user = nil
+    parts?.password = nil
+    return parts?.string ?? "<unreadable base URL>"
+}
+
 // A capped answer is the call's failure, and its error carries the answer. Applied
 // after the cache, which holds the answer for a minute and so raises on each hit.
 private func raising(_ result: LookupResult) throws -> LookupResult {

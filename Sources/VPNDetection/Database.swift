@@ -1,4 +1,3 @@
-import AsyncHTTPClient
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
@@ -355,14 +354,17 @@ extension DatabaseAPI: CustomStringConvertible, CustomDebugStringConvertible, Cu
     }
 }
 
-// Never the error's own words but the default client's: a transport's may quote the
-// whole signed link, as URLSession's does. One that threw this library's error chose
-// its words, and keeps them.
+// A transport of your own may quote the whole signed link in its error, as URLSession's
+// does, so only that error's domain and code are kept. AsyncHTTPClient's and SwiftNIO's
+// never hold the link, and say why it failed.
 private func transferFailure(_ what: String, _ error: any Error) -> VPNDetectionError {
     if let ours = error as? VPNDetectionError {
         return ours
     }
-    let cause = (error as? HTTPClientError)?.description ?? String(describing: type(of: error))
+    let thrown = String(reflecting: type(of: error))
+    let named = error as NSError
+    let cause = thrown.hasPrefix("NIO") || thrown.hasPrefix("AsyncHTTPClient.")
+        ? "\(error)" : "\(named.domain) \(named.code)"
     return VPNDetectionError(kind: .network, message: "\(what) (\(cause))")
 }
 

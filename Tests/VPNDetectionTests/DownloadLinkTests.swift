@@ -77,6 +77,25 @@ struct DownloadLinkTests {
         await Self.expectOwnError(Self.client(api), link)
     }
 
+    @Test("a transfer the default transport loses says why")
+    func aDroppedTransferSaysWhy() async throws {
+        let storage = try await TestOrigin.start { _ in .truncated(promising: 4096, writing: 16) }
+        let link = "http://127.0.0.1:\(storage.port)/vpn_ip_v1.mmdb?\(Self.signature)"
+        let api = try await TestOrigin.start { _ in .redirect(to: link) }
+        defer {
+            Task {
+                try? await storage.stop()
+                try? await api.stop()
+            }
+        }
+
+        let failure = await #expect(throws: VPNDetectionError.self) {
+            try await Self.client(api).database.downloadBytes("vpn_ip_v1", format: .mmdb)
+        }
+
+        #expect(failure?.message == "the database transfer was cut off (stream ended at an unexpected time)")
+    }
+
     @Test("a redirect other than a 302 keeps its link out of the error", arguments: [301, 303, 307, 308])
     func anotherRedirectIsOurError(_ status: Int) async throws {
         let stub = StubTransport(["/api/v1/database/download": .init(

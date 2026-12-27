@@ -1,3 +1,4 @@
+import AsyncHTTPClient
 import Foundation
 import HTTPTypes
 import OpenAPIRuntime
@@ -151,13 +152,27 @@ public struct DatabaseAPI: Sendable {
         return try await withRetry(retries) {
             try await withDeadline(timeout ?? self.timeout) {
                 let served = ServedLocation.Capture()
-                let output = try await ServedLocation.$current.withValue(served) {
-                    try await api.downloadDatabase(
-                        query: .init(id: id, format: format.rawValue, build: build),
-                    )
+                let output: Operations.DownloadDatabase.Output
+                do {
+                    output = try await ServedLocation.$current.withValue(served) {
+                        try await api.downloadDatabase(
+                            query: .init(id: id, format: format.rawValue, build: build),
+                        )
+                    }
+                } catch let error as ClientError where error.response == nil {
+                    // A transport that follows the redirect fails on the link itself.
+                    throw transferFailure("the download link could not be requested", error.underlyingError)
                 }
                 guard case .found = output else {
-                    throw unexpected(output)
+                    // Never the answer itself: a redirect other than a 302 holds the link.
+                    guard case .undocumented(let status, _) = output else {
+                        throw unexpected(output)
+                    }
+                    throw VPNDetectionError(
+                        kind: .serverError,
+                        message: "the download endpoint answered \(status) rather than a 302",
+                        status: status,
+                    )
                 }
                 // The header as served: the generated `found.headers.location` is
                 // percent-decoded, which changes what the link's signature covers.
@@ -184,10 +199,9 @@ public struct DatabaseAPI: Sendable {
     /// call. Nothing is held in memory beyond a single chunk, whatever the
     /// dataset weighs.
     ///
-    /// A failure DURING the transfer surfaces as the underlying error rather
-    /// than a ``VPNDetectionError``: a reset socket and a full disk are
-    /// different problems, and flattening both into one kind hides the one you
-    /// can do something about.
+    /// A transfer cut off part way throws a ``VPNDetectionError`` of kind
+    /// ``VPNDetectionErrorKind/network``, which the library does not retry. A
+    /// failure to write the file surfaces as it is, a full disk included.
     @discardableResult
     public func download(_ id: String, format: DatabaseFormat, to fileURL: URL) async throws -> Int64 {
         try await download(id, format: format, to: fileURL, build: nil)
@@ -227,7 +241,9 @@ public struct DatabaseAPI: Sendable {
     /// The counterpart to the file overload when the bytes are going somewhere
     /// else: a parser, an archive, another socket. The sink is awaited, so
     /// back pressure is real and a slow sink slows the transfer rather than
-    /// queueing behind it.
+    /// queueing behind it. What the sink throws reaches you as it is, and a
+    /// transfer cut off part way throws a ``VPNDetectionError``, as the file
+    /// overload's does.
     @discardableResult
     public func download(
         _ id: String, format: DatabaseFormat, to sink: DownloadSink,
@@ -241,13 +257,22 @@ public struct DatabaseAPI: Sendable {
     public func download(
         _ id: String, format: DatabaseFormat, to sink: DownloadSink, build: String?,
     ) async throws -> Int64 {
-        let body = try await databaseFile(id, format, build)
+        var chunks = try await databaseFile(id, format, build).makeAsyncIterator()
         var written: Int64 = 0
-        for try await chunk in body {
+        while true {
+            let next: HTTPBody.ByteChunk?
+            do {
+                next = try await chunks.next()
+            } catch {
+                try Task.checkCancellation()
+                throw transferFailure("the database transfer was cut off", error)
+            }
+            guard let chunk = next else {
+                return written
+            }
             try await sink(chunk)
             written += Int64(chunk.count)
         }
-        return written
     }
 
     /// Download one dataset file and hand back its bytes.
@@ -287,12 +312,18 @@ public struct DatabaseAPI: Sendable {
         let (origin, path) = try split(url)
         return try await withRetry(retries) {
             try await withDeadline(timeout) {
-                let (response, body) = try await transport.send(
-                    HTTPRequest(method: .get, scheme: nil, authority: nil, path: path),
-                    body: nil,
-                    baseURL: origin,
-                    operationID: "downloadDatasetFile",
-                )
+                let response: HTTPResponse
+                let body: HTTPBody?
+                do {
+                    (response, body) = try await transport.send(
+                        HTTPRequest(method: .get, scheme: nil, authority: nil, path: path),
+                        body: nil,
+                        baseURL: origin,
+                        operationID: "downloadDatasetFile",
+                    )
+                } catch {
+                    throw transferFailure("the download link could not be fetched", error)
+                }
                 let status = Int(response.status.code)
                 guard (200..<300).contains(status) else {
                     // Left unread: the status is what separates a lapsed link from a
@@ -322,6 +353,17 @@ extension DatabaseAPI: CustomStringConvertible, CustomDebugStringConvertible, Cu
     public var customMirror: Mirror {
         Mirror(self, children: ["retries": retries, "timeout": timeout], displayStyle: .struct)
     }
+}
+
+// Never the error's own words but the default client's: a transport's may quote the
+// whole signed link, as URLSession's does. One that threw this library's error chose
+// its words, and keeps them.
+private func transferFailure(_ what: String, _ error: any Error) -> VPNDetectionError {
+    if let ours = error as? VPNDetectionError {
+        return ours
+    }
+    let cause = (error as? HTTPClientError)?.description ?? String(describing: type(of: error))
+    return VPNDetectionError(kind: .network, message: "\(what) (\(cause))")
 }
 
 // `rename` puts the new file over the old one in one step, so the name always has

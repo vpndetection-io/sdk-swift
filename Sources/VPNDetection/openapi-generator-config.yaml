@@ -13,3 +13,4 @@ typeOverrides:
     Asn: WireAsn
     UserAgentVerdict: WireUserAgentVerdict
     IspproxyDetail: WireIspproxyDetail
+    ProxyDetail: WireProxyDetail

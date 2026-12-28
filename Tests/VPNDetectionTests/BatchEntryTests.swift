@@ -14,6 +14,7 @@ struct BatchEntryTests {
         let entries: [(String, Any)] = [
             ("dcproxy.hits of \"3\"", ["ip": "45.83.91.1", "is_vpn": true, "dcproxy": ["hits": "3"]]),
             ("is_vpn of \"yes\"", ["ip": "45.83.91.1", "is_vpn": "yes"]),
+            ("resproxy.match of 1", ["ip": "45.83.91.1", "is_vpn": true, "resproxy": ["match": 1]]),
             ("pubproxy.protocols of [null]", ["ip": "45.83.91.1", "is_vpn": true, "pubproxy": ["protocols": [NSNull()]]]),
             ("an entry of {}", [String: Any]()),
             ("an entry of null", NSNull()),

@@ -32,6 +32,8 @@ struct Corpus: Decodable, Sendable {
         struct Case: Decodable, Sendable {
             let name: String
             let call: String
+            /// The address a `lookup` case asks.
+            let target: String?
             let answer: JSONValue
             let expect: [String: JSONValue]
         }
@@ -412,6 +414,7 @@ extension ProxyDetail {
         hitsDaysPct.map { fields["hits_days_pct"] = .int($0) }
         providersNum.map { fields["providers_num"] = .int($0) }
         providerName.map { fields["provider_name"] = .string($0) }
+        match.map { fields["match"] = .string($0) }
         return fields
     }
 }

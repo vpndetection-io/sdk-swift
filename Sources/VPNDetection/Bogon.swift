@@ -86,7 +86,7 @@ extension LookupResult {
         let classDetail = ClassDetail(provider: nil, confidence: nil, lastSeen: nil, providerName: nil)
         let proxy = ProxyDetail(
             provider: nil, firstSeen: nil, lastSeen: nil,
-            hits: nil, hitsDaysPct: nil, providersNum: nil, providerName: nil,
+            hits: nil, hitsDaysPct: nil, providersNum: nil, providerName: nil, match: nil,
         )
         let ispproxy = IspproxyDetail(
             provider: nil, providerName: nil, firstSeen: nil, lastSeen: nil, confidence: nil,

@@ -11,6 +11,8 @@ struct NestedNullTests {
         #""vpn":{"provider":null}"#,
         #""vpn":{"provider":"mullvad","last_seen":null}"#,
         #""dcproxy":{"hits":null}"#,
+        #""resproxy":{"match":null}"#,
+        #""mobproxy":{"match":null}"#,
         #""pubproxy":{"protocols":null}"#,
         #""ispproxy":{"confidence":null}"#,
         located("city"),

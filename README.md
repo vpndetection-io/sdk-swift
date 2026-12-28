@@ -106,6 +106,8 @@ if let probe = try? await client.lookup("8.8.8.8"), probe.isHosting == nil {
 
 What stands behind a flag is optional all the way down, as in `friend.vpn?.providerName`. An empty string there means it's a VPN and we can't say whose.
 
+A residential or mobile proxy can also be a neighbor's doing. When `friend.resproxy?.match` (or `mobproxy`'s) is `block`, it wasn't the friend's own IPv6 address in the proxy network but another one in the same home or phone, in the last 7 days. That's a reason to ask for more before you refuse. `address` means the very address you looked up.
+
 ## When no answer comes
 
 A lookup that fails throws a `VPNDetectionError`, and its `kind` says what to do:

@@ -117,9 +117,9 @@ public struct LookupResult: Sendable, Hashable {
     /// it out, when one was sent, on a plan that answers it.
     /// `nil` when none was, and on a bogon, which is answered locally.
     public let userAgent: UserAgentVerdict?
-    /// `false` on an answer: a key past its organization's quota, or a paid
-    /// key's overage cap, is refused with a `429` rather than answered. A call
-    /// never returns an answer where it is `true`: it throws
+    /// The API no longer sends this, so a served answer reads `nil`: a key past
+    /// its organization's quota, or a paid key's overage cap, is refused with a
+    /// `429`. A call never returns an answer where it is `true`: it throws
     /// ``VPNDetectionErrorKind/quotaExceeded`` carrying the answer as
     /// ``VPNDetectionError/result``.
     public let capReached: Bool?
@@ -163,7 +163,8 @@ public struct ClassDetail: Sendable, Hashable {
 }
 
 /// The shared detail shape for the residential, datacenter and mobile proxy
-/// families, measured over a rolling 90 day window.
+/// families, measured over a rolling 90 day window or, where ``match`` is
+/// `block`, over the last 7 days of the address's IPv6 /64.
 public struct ProxyDetail: Sendable, Hashable {
     /// The proxy network, or an empty string where unattributed.
     public let provider: String?
@@ -182,10 +183,16 @@ public struct ProxyDetail: Sendable, Hashable {
     /// The name the provider catalog gives `provider`, the ID to key on; an empty
     /// string where the catalog names none.
     public let providerName: String?
+    /// How the address matched: `address`, this exact address, or `block`, another
+    /// address in the same home's or phone's IPv6 /64 in the last 7 days, whose days
+    /// the rest of the detail then describes. An IPv4 address only ever matches as
+    /// `address`. On `resproxy` and `mobproxy`; `dcproxy` never carries it, so it
+    /// reads `nil` there. A value the API adds after this release reads as served.
+    public let match: String?
 
     public var isEmpty: Bool {
-        provider == nil && firstSeen == nil && lastSeen == nil
-            && hits == nil && hitsDaysPct == nil && providersNum == nil && providerName == nil
+        provider == nil && firstSeen == nil && lastSeen == nil && hits == nil && hitsDaysPct == nil
+            && providersNum == nil && providerName == nil && match == nil
     }
 }
 
@@ -635,8 +642,20 @@ extension LookupResult {
         self.hostname = body.hostname
         self.abuse = body.abuse.map(AbuseContact.init)
         self.userAgent = try body.userAgent.map { try UserAgentVerdict($0.value1) }
-        self.capReached = body.capReached
+        self.capReached = servedCapReached(of: body)
     }
+}
+
+// The spec marks `cap_reached` deprecated, so the generated member is too, and
+// reading it by name would warn on every build. A protocol requirement does not.
+private protocol ServesCapReached {
+    var capReached: Bool? { get }
+}
+
+extension Components.Schemas.LookupResponse: ServesCapReached {}
+
+private func servedCapReached(of body: some ServesCapReached) -> Bool? {
+    body.capReached
 }
 
 extension VpnDetail {
@@ -658,7 +677,7 @@ extension ClassDetail {
 }
 
 extension ProxyDetail {
-    init(_ detail: Components.Schemas.ProxyDetail) throws {
+    init(_ detail: WireProxyDetail) throws {
         self.provider = detail.provider
         self.firstSeen = try fullDate(detail.firstSeen, "first_seen")
         self.lastSeen = try fullDate(detail.lastSeen, "last_seen")
@@ -666,6 +685,32 @@ extension ProxyDetail {
         self.hitsDaysPct = detail.hitsDaysPct
         self.providersNum = detail.providersNum
         self.providerName = detail.providerName
+        self.match = detail.match
+    }
+}
+
+/// The spec's `ProxyDetail`, read in place of the generated type (the config's
+/// `typeOverrides`), whose closed `match` would fail the whole call on a value the
+/// API adds. Every member is optional, as the spec lists them.
+struct WireProxyDetail: Codable, Hashable, Sendable {
+    var match: String?
+    var provider: String?
+    var providerName: String?
+    var firstSeen: String?
+    var lastSeen: String?
+    var hits: Int?
+    var hitsDaysPct: Int?
+    var providersNum: Int?
+
+    enum CodingKeys: String, CodingKey {
+        case match
+        case provider
+        case providerName = "provider_name"
+        case firstSeen = "first_seen"
+        case lastSeen = "last_seen"
+        case hits
+        case hitsDaysPct = "hits_days_pct"
+        case providersNum = "providers_num"
     }
 }
 

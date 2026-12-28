@@ -106,7 +106,7 @@ final class StubTransport: ClientTransport {
     // and an unknown address is the 400 the API gives a string that is not one.
     // One call however many addresses, which is what the request counts measure.
     private func batchRoute(_ body: HTTPBody?) async throws -> Route {
-        let bytes = try await ArraySlice(collecting: body ?? HTTPBody(), upTo: 1 << 20)
+        let bytes = try await ArraySlice(collecting: body ?? HTTPBody(), upTo: 16 << 20)
         let decoded = try JSONSerialization.jsonObject(with: Data(bytes)) as? [String: Any]
         let ips = decoded?["ips"] as? [String] ?? []
         await state.sent(ips)

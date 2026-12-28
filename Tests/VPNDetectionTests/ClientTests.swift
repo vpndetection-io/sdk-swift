@@ -273,12 +273,44 @@ struct ClientTests {
         }
     }
 
-    // Through 6.0.0 a 2xx other than the call's own 200 was retried as an
-    // answer it cannot read, but carried no status, so a caller could not tell
-    // which response it was.
-    @Test("a 2xx other than the call's own is a retried server error carrying that status")
+    // Through 6.4.2 the generated calls read only a 200, and refused a good answer
+    // served under another 2xx.
+    @Test("a good answer is the answer under any 2xx")
+    func anyTwoHundredIsTheAnswer() async throws {
+        let corpus = Corpus.shared
+        let lookup = Data(#"{"ip":"1.1.1.1","is_vpn":false}"#.utf8)
+        let metadata = Data(#"{"id":"vpn_ip_v1","updated":"2026-09-02","entries":1,"schema":{}}"#.utf8)
+        let checksum = Data(
+            #"{"id":"vpn_ip_v1","format":"csvgz","checksums":{"md5":"a","sha1":"b","sha256":"c","sha512":"d"}}"#.utf8,
+        )
+        let calls: [(String, Data, @Sendable (VPNDetectionClient) async throws -> Void)] = [
+            ("1.1.1.1", lookup, { _ = try await $0.lookup("1.1.1.1") }),
+            ("myip", lookup, { _ = try await $0.myIP() }),
+            ("/api/v1/entitlement", corpus.vocabularyCase("entitlement-tier-unknown").answer.encoded,
+                { _ = try await $0.myEntitlement() }),
+            ("/api/v1/database/list", corpus.vocabularyCase("database-standing-unknown").answer.encoded,
+                { _ = try await $0.database.list() }),
+            ("/api/v1/database/metadata", metadata, { _ = try await $0.database.metadata(id: "vpn_ip_v1") }),
+            ("/api/v1/database/checksum", checksum,
+                { _ = try await $0.database.checksums(id: "vpn_ip_v1", format: .csvgz) }),
+            ("/api/v1/database/downloads", corpus.vocabularyCase("download-outcome-unknown").answer.encoded,
+                { _ = try await $0.database.downloads() }),
+        ]
+        for (route, body, call) in calls {
+            for status in [201, 203, 206] {
+                let stub = StubTransport([route: .init(status: status, body: body)])
+                do {
+                    try await call(client(stub, apiKey: "key", cache: nil, retries: 1))
+                } catch {
+                    Issue.record("\(route) \(status): \(error)")
+                }
+                await #expect(stub.callCount == 1, "\(route) \(status)")
+            }
+        }
+    }
+
+    @Test("an answer it cannot read is a retried server error carrying its 2xx status")
     func anotherTwoHundredCarriesItsStatus() async throws {
-        let answer = Data(#"{"ip":"1.1.1.1","is_vpn":false}"#.utf8)
         let calls: [(String, @Sendable (VPNDetectionClient) async throws -> Void)] = [
             ("1.1.1.1", { _ = try await $0.lookup("1.1.1.1") }),
             ("myip", { _ = try await $0.myIP() }),
@@ -289,8 +321,9 @@ struct ClientTests {
             ("/api/v1/database/downloads", { _ = try await $0.database.downloads() }),
         ]
         for (route, call) in calls {
-            for status in [201, 203, 204, 206] {
-                let stub = StubTransport([route: .init(status: status, body: status == 204 ? nil : answer)])
+            // No body, a proxy's page, and an answer holding a null.
+            for (status, body) in [(204, nil), (203, "<html>gateway</html>"), (201, #"{"ip":null}"#)] {
+                let stub = StubTransport([route: .init(status: status, body: body.map { Data($0.utf8) })])
                 let failure = await #expect(throws: VPNDetectionError.self, "\(route) \(status)") {
                     try await call(client(stub, apiKey: "key", cache: nil, retries: 1))
                 }

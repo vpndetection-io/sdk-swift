@@ -175,6 +175,14 @@ struct ErrorMiddleware: ClientMiddleware {
     // small enough that a runaway body cannot be used to exhaust memory.
     private static let maxErrorBodyBytes = 64 * 1024
 
+    // The status a 2xx answer came under, on one the generated client is handed as a 200.
+    private static let servedStatus = HTTPField.Name("x-vpndetection-served-status")!
+
+    /// The status `response` was served under.
+    static func status(of response: HTTPResponse) -> Int {
+        response.headerFields[servedStatus].flatMap(Int.init) ?? response.status.code
+    }
+
     func intercept(
         _ request: HTTPRequest,
         body: HTTPBody?,
@@ -200,7 +208,15 @@ struct ErrorMiddleware: ClientMiddleware {
             ServedLocation.current?.record(response.headerFields[.location])
         }
         guard status >= 400 else {
-            return (response, responseBody)
+            // An answer is the answer under any 2xx, while the generated client decodes only a
+            // 200: any other was a server error, sent again. A batch's is read by hand.
+            guard (200..<300).contains(status), operationID != "lookupBatch" else {
+                return (response, responseBody)
+            }
+            var served = response
+            served.status = .ok
+            served.headerFields[Self.servedStatus] = String(status)
+            return (served, responseBody)
         }
         let collected = try? await ArraySlice(
             collecting: responseBody ?? HTTPBody(), upTo: Self.maxErrorBodyBytes,
@@ -248,7 +264,7 @@ struct AnswerMiddleware: ClientMiddleware {
         if let marked = markingNulls(Data(bytes)),
             (try? answerDecoder().decode(Components.Schemas.LookupResponse.self, from: marked)) == nil
         {
-            throw VPNDetectionError.unreadable("a member is null")
+            throw VPNDetectionError.unreadable("a member is null", status: Int(response.status.code))
         }
         return (response, HTTPBody(Array(bytes)))
     }

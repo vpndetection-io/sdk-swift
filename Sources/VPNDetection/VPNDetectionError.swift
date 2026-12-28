@@ -125,20 +125,21 @@ extension VPNDetectionError {
     }
 
     /// A response the call's generated output documents no case for, such as a
-    /// 2xx other than the one the call answers with: the error middleware lets
-    /// every 2xx through, so it is read as the server's fault, retried and
-    /// carrying its status, as an answer the call cannot read is.
+    /// redirect a lookup was answered with: the error middleware lets it
+    /// through, so it is read as the server's fault, retried and carrying its
+    /// status, as an answer the call cannot read is.
     static func undocumented(status: Int) -> VPNDetectionError {
         VPNDetectionError(
             kind: .serverError, message: "the API answered \(status), which is not this call's answer", status: status,
         )
     }
 
-    /// A 200 the generated decoder read, holding a value the spec does not
-    /// allow: retried like any other answer the call cannot read.
-    static func unreadable(_ detail: String) -> VPNDetectionError {
+    /// An answer holding a value the spec does not allow: retried like any
+    /// other answer the call cannot read.
+    static func unreadable(_ detail: String, status: Int = 200) -> VPNDetectionError {
         VPNDetectionError(
-            kind: .serverError, message: "the response was not the answer this call returns: \(detail)", status: 200,
+            kind: .serverError, message: "the response was not the answer this call returns: \(detail)",
+            status: status,
         )
     }
 
@@ -159,7 +160,7 @@ extension VPNDetectionError {
             if let ours = client.underlyingError as? VPNDetectionError {
                 return ours
             }
-            if let status = client.response.map({ Int($0.status.code) }), (200..<300).contains(status) {
+            if let status = client.response.map(ErrorMiddleware.status(of:)), (200..<300).contains(status) {
                 return VPNDetectionError(
                     kind: .serverError, message: "the response was not the answer this call returns",
                     status: status,

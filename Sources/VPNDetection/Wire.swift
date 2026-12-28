@@ -175,14 +175,6 @@ struct ErrorMiddleware: ClientMiddleware {
     // small enough that a runaway body cannot be used to exhaust memory.
     private static let maxErrorBodyBytes = 64 * 1024
 
-    // The status a 2xx answer came under, on one the generated client is handed as a 200.
-    private static let servedStatus = HTTPField.Name("x-vpndetection-served-status")!
-
-    /// The status `response` was served under.
-    static func status(of response: HTTPResponse) -> Int {
-        response.headerFields[servedStatus].flatMap(Int.init) ?? response.status.code
-    }
-
     func intercept(
         _ request: HTTPRequest,
         body: HTTPBody?,
@@ -213,9 +205,9 @@ struct ErrorMiddleware: ClientMiddleware {
             guard (200..<300).contains(status), operationID != "lookupBatch" else {
                 return (response, responseBody)
             }
+            ServedStatus.current?.record(Int(status))
             var served = response
             served.status = .ok
-            served.headerFields[Self.servedStatus] = String(status)
             return (served, responseBody)
         }
         let collected = try? await ArraySlice(
@@ -311,17 +303,37 @@ func markingNulls(_ json: Data) -> Data? {
 /// capture ``DatabaseAPI/downloadURL(id:format:build:timeout:)`` binds around its
 /// one request.
 enum ServedLocation {
-    @TaskLocal static var current: Capture?
+    @TaskLocal static var current: Capture<String>?
+}
 
-    final class Capture: @unchecked Sendable {
-        private let lock = NSLock()
-        private var value: String?
+/// The 2xx status an answer came under where ``ErrorMiddleware`` handed it on as a
+/// 200. Bound around each attempt by ``withDeadline(_:_:)``, so an answer the call
+/// cannot read is reported under its own status.
+enum ServedStatus {
+    @TaskLocal static var current: Capture<Int>?
 
-        var location: String? { lock.withLock { value } }
-
-        func record(_ location: String?) {
-            lock.withLock { value = location }
+    static func restored(_ error: any Error, _ status: Int?) -> any Error {
+        guard let status else {
+            return error
         }
+        // What is no answer's failure, a cancellation included, carries no 200 and passes as it is.
+        let failure = VPNDetectionError.wrapping(error)
+        guard failure.status == 200 else {
+            return error
+        }
+        return VPNDetectionError(kind: failure.kind, message: failure.message, status: status)
+    }
+}
+
+/// One thing a response carried that the generated client does not pass on as served.
+final class Capture<Value: Sendable>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var stored: Value?
+
+    var value: Value? { lock.withLock { stored } }
+
+    func record(_ value: Value?) {
+        lock.withLock { stored = value }
     }
 }
 
@@ -447,11 +459,12 @@ func withDeadline<T: Sendable>(
     // `concurrency` below 1 in `lookupBatch`.
     try checkTimeout(timeout)
     let race = Race<T>()
+    let served = Capture<Int>()
     let attempt = Task {
         do {
-            race.settle(.success(try await operation()))
+            race.settle(.success(try await ServedStatus.$current.withValue(served) { try await operation() }))
         } catch {
-            race.settle(.failure(error))
+            race.settle(.failure(ServedStatus.restored(error, served.value)))
         }
     }
     let timer = Task {

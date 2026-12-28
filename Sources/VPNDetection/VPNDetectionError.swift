@@ -160,7 +160,7 @@ extension VPNDetectionError {
             if let ours = client.underlyingError as? VPNDetectionError {
                 return ours
             }
-            if let status = client.response.map(ErrorMiddleware.status(of:)), (200..<300).contains(status) {
+            if let status = client.response.map({ Int($0.status.code) }), (200..<300).contains(status) {
                 return VPNDetectionError(
                     kind: .serverError, message: "the response was not the answer this call returns",
                     status: status,

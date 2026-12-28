@@ -309,6 +309,32 @@ struct ClientTests {
         }
     }
 
+    @Test("a value it refuses in an answer carries that answer's 2xx status")
+    func aRefusedValueCarriesItsStatus() async throws {
+        let corpus = Corpus.shared
+        let calls: [(String, Data, @Sendable (VPNDetectionClient) async throws -> Void)] = [
+            ("1.1.1.1", Data(#"{"ip":"1.1.1.1","vpn":{"last_seen":"tomorrow"}}"#.utf8),
+                { _ = try await $0.lookup("1.1.1.1") }),
+            ("myip", Data(#"{"ip":"1.1.1.1","vpn":{"last_seen":"tomorrow"}}"#.utf8), { _ = try await $0.myIP() }),
+            ("/api/v1/entitlement",
+                corpus.vocabularyCase("entitlement-tier-unknown").answer.setting("plan.tier", to: .string("")).encoded,
+                { _ = try await $0.myEntitlement() }),
+            ("/api/v1/database/metadata", Data(#"{"id":"vpn_ip_v1","updated":"tomorrow","entries":1,"schema":{}}"#.utf8),
+                { _ = try await $0.database.metadata(id: "vpn_ip_v1") }),
+        ]
+        for (route, body, call) in calls {
+            for status in [200, 203] {
+                let stub = StubTransport([route: .init(status: status, body: body)])
+                let failure = await #expect(throws: VPNDetectionError.self, "\(route) \(status)") {
+                    try await call(client(stub, apiKey: "key", cache: nil, retries: 1))
+                }
+                #expect(failure?.kind == .serverError, "\(route) \(status)")
+                #expect(failure?.status == status, "\(route) \(status)")
+                await #expect(stub.callCount == 2, "\(route) \(status)")
+            }
+        }
+    }
+
     @Test("an answer it cannot read is a retried server error carrying its 2xx status")
     func anotherTwoHundredCarriesItsStatus() async throws {
         let calls: [(String, @Sendable (VPNDetectionClient) async throws -> Void)] = [

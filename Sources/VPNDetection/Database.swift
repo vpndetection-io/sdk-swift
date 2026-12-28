@@ -150,7 +150,7 @@ public struct DatabaseAPI: Sendable {
         try checkFormat(format)
         return try await withRetry(retries) {
             try await withDeadline(timeout ?? self.timeout) {
-                let served = ServedLocation.Capture()
+                let served = Capture<String>()
                 let output: Operations.DownloadDatabase.Output
                 do {
                     output = try await ServedLocation.$current.withValue(served) {
@@ -175,7 +175,7 @@ public struct DatabaseAPI: Sendable {
                 }
                 // The header as served: the generated `found.headers.location` is
                 // percent-decoded, which changes what the link's signature covers.
-                guard let location = served.location, let url = URL(string: location), isWholeURL(url),
+                guard let location = served.value, let url = URL(string: location), isWholeURL(url),
                     hasDialablePort(url)
                 else {
                     throw VPNDetectionError(

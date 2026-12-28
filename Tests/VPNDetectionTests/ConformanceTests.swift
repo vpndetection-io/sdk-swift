@@ -377,12 +377,16 @@ struct ConformanceTests {
             "listDatabases": "/api/v1/database/list",
             "listDownloads": "/api/v1/database/downloads",
         ]
-        let path = try #require(paths[testCase.call], "\(name): no call \(testCase.call)")
+        // A lookup is routed by its target, the other calls by their path.
+        let path = try #require(
+            testCase.call == "lookup" ? testCase.target : paths[testCase.call], "\(name): no call \(testCase.call)",
+        )
         let stub = StubTransport([path: .init(status: 200, body: testCase.answer.encoded)])
         let client = testClient(stub, retries: 0)
 
         let read: JSONValue =
             switch testCase.call {
+            case "lookup": try await Self.tree(client.lookup(path))
             case "myEntitlement": try await Self.tree(client.myEntitlement())
             case "listDatabases": try await Self.tree(client.database.list())
             default: try await Self.tree(client.database.downloads())
@@ -503,6 +507,16 @@ struct ConformanceTests {
                     }),
                 ])
             }),
+        ])
+    }
+
+    static func tree(_ result: LookupResult) -> JSONValue {
+        .object([
+            "ip": .string(result.ip),
+            "resproxy": .object([
+                "provider": result.resproxy?.provider.map { .string($0) } ?? .null,
+                "match": result.resproxy?.match.map { .string($0) } ?? .null,
+            ]),
         ])
     }
 

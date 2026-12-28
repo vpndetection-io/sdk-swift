@@ -2,6 +2,20 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.5.0 - 2026-12-28
+
+### Features
+
+- Spec 2026.12.28: residential and mobile proxy details say how the address matched ([`c51a010`](https://github.com/vpndetection-io/sdk-swift/commit/c51a010fc9732b782310491f18353cc8a72d53ca))
+
+### Fixes
+
+- Keep over-long batch lines from failing the addresses sent with them ([`2a38efe`](https://github.com/vpndetection-io/sdk-swift/commit/2a38efef0f1692f5a20f94177aa70c9db88f70bf))
+- A batch answer with a null results or errors fails its chunk, and is retried ([`9498bb2`](https://github.com/vpndetection-io/sdk-swift/commit/9498bb257edfb7040a43d57003e14e049eff513c))
+- Download: a redirect to anything but a whole http or https link is a server error ([`e73a0aa`](https://github.com/vpndetection-io/sdk-swift/commit/e73a0aa8f5540942be61583018b3739604d22a7d))
+- Read a good answer served under any 2xx status ([`a5d0050`](https://github.com/vpndetection-io/sdk-swift/commit/a5d0050637acaa33e88d8dbe5647b837ed4a6ffb))
+- Take a base URL with an empty port after an IPv6 host again ([`86d0964`](https://github.com/vpndetection-io/sdk-swift/commit/86d0964f4c75f8db89d1497bc54bad07e45e4bf2))
+
 ## 6.4.2 - 2026-12-27
 
 ### Fixes

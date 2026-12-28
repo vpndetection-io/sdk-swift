@@ -33,6 +33,33 @@ struct BatchEntryTests {
         }
     }
 
+    // Both are required and neither may be null: read as left out, each address was "not included"
+    // and never asked again.
+    @Test(
+        "a null results or errors fails the chunk, retried",
+        arguments: [
+            #"{"results":null,"errors":{}}"#,
+            #"{"results":{},"errors":null}"#,
+            #"{"results":null,"errors":{"45.83.91.1":{"status":404,"error":"not found"}}}"#,
+            #"{"results":{"45.83.91.1":{"ip":"45.83.91.1"}},"errors":null}"#,
+        ],
+    )
+    func aNullMapFailsTheChunk(_ body: String) async throws {
+        let stub = StubTransport(["batch": .init(body: Data(body.utf8))])
+        let results = try await VPNDetectionClient(options: .init(cache: nil, retries: 1, transport: stub))
+            .lookupBatch(["45.83.91.1", "45.83.91.2"])
+
+        for ip in ["45.83.91.1", "45.83.91.2"] {
+            guard case .failure(let error) = results[ip] else {
+                Issue.record("\(ip) was answered from \(body)")
+                continue
+            }
+            #expect(error.kind == .serverError && error.status == 200, "\(body)")
+            #expect(error.message == "the response was not the answer this call returns", "\(body)")
+        }
+        await #expect(stub.callCount == 2, "\(body)")
+    }
+
     @Test("a served is_bogon and provider_name reach the result")
     func aServedIsBogonReachesTheResult() async throws {
         let stub = Self.serving(["results": [

@@ -52,7 +52,7 @@ struct NestedNullTests {
     @Test("a batch entry holding one fails that address alone")
     func aBatchEntryHoldingOneFailsAlone() async throws {
         for member in Self.nulled {
-            let body = #"{"results":{"9.9.9.9":{"ip":"9.9.9.9",\#(member)},"8.8.8.8":{"ip":"8.8.8.8"}},"errors":null}"#
+            let body = #"{"results":{"9.9.9.9":{"ip":"9.9.9.9",\#(member)},"8.8.8.8":{"ip":"8.8.8.8"}},"errors":{}}"#
             let stub = Self.serving("batch", body)
             let client = VPNDetectionClient(options: .init(transport: stub))
 

@@ -545,9 +545,14 @@ public struct VPNDetectionClient: Sendable {
         else {
             throw unreadable("the response")
         }
-        // An entry that reads here only with its nulls in place holds one (``markingNulls``).
-        let marked = markingNulls(Data(bytes)).map {
-            (try? answerDecoder().decode(BatchAnswers.self, from: $0))?.results ?? [:]
+        // A served null reads as left out, so the answer is read again with every null in place
+        // (``markingNulls``). A null `results` or `errors` fails that read; one in a result, that entry.
+        var marked: [String: BatchEnvelope.Entry<Components.Schemas.LookupResponse>]?
+        if let nulled = markingNulls(Data(bytes)) {
+            guard let again = try? answerDecoder().decode(BatchAnswers.self, from: nulled) else {
+                throw unreadable("the response")
+            }
+            marked = again.results ?? [:]
         }
         var answers: [String: BatchResults.Outcome] = [:]
         for ip in chunk {
@@ -851,9 +856,10 @@ private struct BatchEnvelope: Decodable {
     }
 }
 
-/// A batch's `results` alone: a null in its `errors` must not fail the read.
+/// A batch's answer read again with its nulls marked, which neither map takes.
 private struct BatchAnswers: Decodable {
     var results: [String: BatchEnvelope.Entry<Components.Schemas.LookupResponse>]?
+    var errors: [String: BatchEnvelope.Entry<Components.Schemas.BatchLookupError>]?
 }
 
 /// Reads an answer as the generated client does, its dates through the same

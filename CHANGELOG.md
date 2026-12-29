@@ -2,6 +2,16 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.5.1 - 2026-12-29
+
+### Fixes
+
+- Refuse a base URL with a bare @ past its host, which could send the key elsewhere ([`7d60131`](https://github.com/vpndetection-io/sdk-swift/commit/7d60131926bd014289ee2dfb3c54c897086e18ff))
+- Printing a client shows no password that lands past the base URL's host ([`78fce6f`](https://github.com/vpndetection-io/sdk-swift/commit/78fce6fc6183ab95a17608765114497795c64379))
+- Send more than eight requests at a time over HTTP/1.1 ([`3bdda26`](https://github.com/vpndetection-io/sdk-swift/commit/3bdda26d65f8bb07d0156226c480116260c5bf0a))
+- A batch waiting on a cancelled one asks again in one batch ([`39bfc6a`](https://github.com/vpndetection-io/sdk-swift/commit/39bfc6adddbf0061224306d1a2369d48cf449bce))
+- A batch error for a missing address carries the answer's own status ([`b9a2166`](https://github.com/vpndetection-io/sdk-swift/commit/b9a2166965fdfc906c788ec50ee546ce227398be))
+
 ## 6.5.0 - 2026-12-28
 
 ### Features

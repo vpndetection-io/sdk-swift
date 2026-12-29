@@ -45,8 +45,11 @@ struct NamedTransport: ClientTransport {
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        // The default transport traps on a port past 65535, and the client's
-        // initializer cannot throw, so such a base URL is refused here.
+        // The client's initializer cannot throw, so a base URL it cannot use is refused here: one
+        // whose password names another host, and a port past 65535, which the default transport traps on.
+        guard !holdsStrayAt(baseURL) else {
+            throw VPNDetectionError(kind: .badRequest, message: strayAtMessage)
+        }
         guard hasDialablePort(baseURL) else {
             throw VPNDetectionError(kind: .badRequest, message: "the base URL's port is past 65535")
         }
@@ -54,6 +57,20 @@ struct NamedTransport: ClientTransport {
         request.headerFields[.userAgent] = Self.userAgent
         return try await base.send(request, body: body, baseURL: baseURL, operationID: operationID)
     }
+}
+
+let strayAtMessage = "the base URL has an @ past its host: write it as %40,"
+    + " and percent-encode a password holding /, ? or #"
+
+/// Whether a base URL holds an `@` past its host. A password with a raw `/`, `?` or `#` ends the host
+/// early, so `https://alice:123/456@host` names the host `alice`, and the API key would go there.
+func holdsStrayAt(_ url: URL) -> Bool {
+    let text = url.absoluteString
+    // With no `//` after the scheme there is no host for a login to stand in front of.
+    guard let colon = text.firstIndex(of: ":"), text[colon...].hasPrefix("://") else {
+        return text.contains("@")
+    }
+    return text[text.index(colon, offsetBy: 3)...].drop { !"/?#".contains($0) }.contains("@")
 }
 
 /// Reads an RFC 3339 `date-time`, and nothing else.

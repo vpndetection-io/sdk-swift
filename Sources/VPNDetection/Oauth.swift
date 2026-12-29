@@ -197,6 +197,10 @@ public struct OauthAPI: Sendable {
         if let empty = required.first(where: { $0.1.isEmpty }) {
             throw VPNDetectionError(kind: .badRequest, message: "\(empty.0) must not be empty")
         }
+        // No request is made here, but the link is one a browser opens.
+        guard !holdsStrayAt(baseURL) else {
+            throw VPNDetectionError(kind: .badRequest, message: strayAtMessage)
+        }
         var params = [("response_type", "code")] + required + [("code_challenge_method", Self.pkceMethod)]
         for (name, value) in [("scope", scope), ("state", state), ("resource", resource)] {
             if let value, !value.isEmpty {

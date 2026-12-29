@@ -22,6 +22,8 @@ final class TestOrigin: Sendable {
         var closeAfterBody: Bool = false
         /// Take the request and never answer it at all, not even with a head.
         var silent: Bool = false
+        /// Answer only after this long.
+        var delay: TimeAmount?
         /// Write the body one byte at a time, this far apart, so no single read
         /// ever waits long while the whole body takes as long as it likes.
         var trickle: TimeAmount?
@@ -135,6 +137,16 @@ final class TestOrigin: Sendable {
             guard !answer.silent else {
                 return
             }
+            guard let delay = answer.delay else {
+                write(answer, context: context)
+                return
+            }
+            context.eventLoop.assumeIsolated().scheduleTask(in: delay) {
+                self.write(answer, context: context)
+            }
+        }
+
+        private func write(_ answer: Answer, context: ChannelHandlerContext) {
             var headers = HTTPHeaders()
             for (name, value) in answer.headers {
                 headers.add(name: name, value: value)

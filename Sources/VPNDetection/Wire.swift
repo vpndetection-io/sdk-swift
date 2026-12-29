@@ -48,13 +48,16 @@ struct NamedTransport: ClientTransport {
     func send(
         _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
     ) async throws -> (HTTPResponse, HTTPBody?) {
-        // The client's initializer cannot throw, so a base URL it cannot use is refused here: one
-        // whose password names another host, and a port past 65535, which the default transport traps on.
+        // The client's initializer cannot throw, so a base URL it cannot use is refused here: one whose
+        // password names another host, and a port or host the default transport traps on.
         guard !holdsStrayAt(baseURL) else {
             throw VPNDetectionError(kind: .badRequest, message: strayAtMessage)
         }
         guard hasDialablePort(baseURL) else {
             throw VPNDetectionError(kind: .badRequest, message: "the base URL's port is past 65535")
+        }
+        guard hasDialableHost(baseURL) else {
+            throw VPNDetectionError(kind: .badRequest, message: "the base URL's host is brackets alone")
         }
         var request = request
         request.headerFields[.userAgent] = Self.userAgent

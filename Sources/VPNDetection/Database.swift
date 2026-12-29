@@ -176,7 +176,7 @@ public struct DatabaseAPI: Sendable {
                 // The header as served: the generated `found.headers.location` is
                 // percent-decoded, which changes what the link's signature covers.
                 guard let location = served.value, let url = URL(string: location), isWholeURL(url),
-                    hasDialablePort(url)
+                    hasDialablePort(url), hasDialableHost(url)
                 else {
                     throw VPNDetectionError(
                         kind: .serverError,
@@ -400,6 +400,15 @@ func hasDialablePort(_ url: URL) -> Bool {
         return true
     }
     return components.port.map { $0 <= 65535 } ?? false
+}
+
+// A host that decodes to brackets alone, such as `%5B`, is empty once the transport takes them
+// off, and it traps on that too.
+func hasDialableHost(_ url: URL) -> Bool {
+    guard let host = URLComponents(url: url, resolvingAgainstBaseURL: false)?.host, !host.isEmpty else {
+        return true
+    }
+    return !host.allSatisfy { "[]".contains($0) }
 }
 
 // A transport is handed a base URL and a path, so the presigned URL has to come

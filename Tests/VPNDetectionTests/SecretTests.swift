@@ -42,6 +42,31 @@ struct SecretTests {
         #expect(Self.printed(client).contains("api.example.com"), "the host is still shown")
     }
 
+    // Foundation reads these as a path, a query, a fragment or no host at all, so no `user` names the login.
+    @Test(
+        "printing or dumping shows no part of a password that lands past the host",
+        arguments: [
+            "https://alice:7351/pw-77d0aa@api.example.com", "https://alice:7351?pw-77d0aa@api.example.com",
+            "https://alice:7351#pw-77d0aa@api.example.com", "alice:pw-77d0aa@api.example.com",
+            "https://alice:7351/pw-77d0aa/@gateway",
+        ],
+    )
+    func aPasswordPastTheHostIsNotPrinted(_ text: String) throws {
+        let options = VPNDetectionClient.Options(baseURL: try #require(URL(string: text)))
+        let client = VPNDetectionClient(options: options)
+        let values: [(String, Any)] = [
+            ("client", client), ("database", client.database), ("oauth", client.oauth), ("options", options),
+            ("a list of clients", [client]),
+        ]
+
+        for (name, value) in values {
+            let shown = Self.printed(value) + "\n\(value)"
+            for secret in ["alice", "7351", "pw-77d0aa"] {
+                #expect(!shown.contains(secret), "\(name) shows \(secret): \(shown)")
+            }
+        }
+    }
+
     @Test("the authorization URL carries no login from the base URL")
     func theAuthorizationURLCarriesNoLogin() throws {
         let client = VPNDetectionClient(options: .init(baseURL: Self.base))

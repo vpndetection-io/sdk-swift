@@ -10,6 +10,7 @@ What each release changed for you, newest first. Each line is a commit's summary
 - Printing a client shows no password that lands past the base URL's host ([`78fce6f`](https://github.com/vpndetection-io/sdk-swift/commit/78fce6fc6183ab95a17608765114497795c64379))
 - Send more than eight requests at a time over HTTP/1.1 ([`3bdda26`](https://github.com/vpndetection-io/sdk-swift/commit/3bdda26d65f8bb07d0156226c480116260c5bf0a))
 - A batch waiting on a cancelled one asks again in one batch ([`39bfc6a`](https://github.com/vpndetection-io/sdk-swift/commit/39bfc6adddbf0061224306d1a2369d48cf449bce))
+- A host of brackets alone is an error, not a crash ([`06dc4b7`](https://github.com/vpndetection-io/sdk-swift/commit/06dc4b745174c3fb321de9036188eb0f6ab8984c))
 - A batch error for a missing address carries the answer's own status ([`b9a2166`](https://github.com/vpndetection-io/sdk-swift/commit/b9a2166965fdfc906c788ec50ee546ce227398be))
 
 ## 6.5.0 - 2026-12-28

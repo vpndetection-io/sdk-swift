@@ -512,11 +512,8 @@ public struct VPNDetectionClient: Sendable {
             let failure = VPNDetectionError.wrapping(error)
             return chunk.map { ($0, .failure(failure)) }
         }
-        return chunk.map { ip in
-            (ip, answers[ip] ?? .failure(VPNDetectionError(
-                kind: .serverError, message: "the batch answer did not include \(ip)", status: 200,
-            )))
-        }
+        // Every address of the chunk has an outcome there.
+        return chunk.compactMap { ip in answers[ip].map { (ip, $0) } }
     }
 
     /// One `POST /batch` through the client's middlewares, its answer read entry
@@ -572,6 +569,10 @@ public struct VPNDetectionClient: Sendable {
                     continue
                 }
                 answers[ip] = .failure(VPNDetectionError.fromEntry(status: failed.status, message: failed.error))
+            } else {
+                answers[ip] = .failure(VPNDetectionError(
+                    kind: .serverError, message: "the batch answer did not include \(ip)", status: status,
+                ))
             }
         }
         return answers

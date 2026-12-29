@@ -335,6 +335,21 @@ struct ClientTests {
         }
     }
 
+    @Test("an address a batch answer leaves out carries that answer's 2xx status", arguments: [200, 203])
+    func aLeftOutAddressCarriesItsStatus(_ status: Int) async throws {
+        let empty: [String: Any] = ["results": [String: Any](), "errors": [String: Any]()]
+        let stub = StubTransport(["batch": .json(empty, status: status)])
+
+        let answers = try await client(stub, apiKey: "key", cache: nil, retries: 0).lookupBatch(["45.83.91.1"])
+
+        guard case .failure(let failure)? = answers["45.83.91.1"] else {
+            Issue.record("no failure")
+            return
+        }
+        #expect(failure.kind == .serverError)
+        #expect(failure.status == status)
+    }
+
     @Test("an answer it cannot read is a retried server error carrying its 2xx status")
     func anotherTwoHundredCarriesItsStatus() async throws {
         let calls: [(String, @Sendable (VPNDetectionClient) async throws -> Void)] = [

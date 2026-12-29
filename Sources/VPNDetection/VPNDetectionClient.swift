@@ -453,8 +453,20 @@ public struct VPNDetectionClient: Sendable {
         // was primed, where nothing ran and the result would otherwise be keys
         // with no outcome behind them.
         try Task.checkCancellation()
+        var abandoned: [String] = []
         for (ip, ticket) in waiting {
-            outcomes[ip] = try await collect(ip, agents[ip], ticket, options)
+            if let outcome = try await collect(ticket) {
+                outcomes[ip] = outcome
+            } else {
+                abandoned.append(ip)
+            }
+        }
+        // Their leader was cancelled: asked again here, together, as any batch's addresses are.
+        if !abandoned.isEmpty {
+            let again = try await lookupBatch(abandoned, userAgents: agents, options: options)
+            for ip in abandoned {
+                outcomes[ip] = again[ip]
+            }
         }
         var byAsked: [String: BatchResults.Outcome] = [:]
         byAsked.reserveCapacity(asked.count)
@@ -608,11 +620,9 @@ public struct VPNDetectionClient: Sendable {
         }
     }
 
-    // An address another call had in flight when this batch boarded: its answer,
-    // or, its leader cancelled, this batch's own lookup of it.
-    private func collect(
-        _ ip: String, _ userAgent: String?, _ ticket: UUID, _ options: BatchOptions,
-    ) async throws -> BatchResults.Outcome {
+    // The answer to an address another call had in flight when this batch boarded, or nil
+    // where that call was cancelled.
+    private func collect(_ ticket: UUID) async throws -> BatchResults.Outcome? {
         guard let cache else {
             throw CancellationError()
         }
@@ -624,15 +634,7 @@ public struct VPNDetectionClient: Sendable {
         case .cancelled:
             throw CancellationError()
         case .abandoned:
-            do {
-                return .success(try await lookup(
-                    ip, userAgent: userAgent, retries: options.retries, timeout: options.timeout,
-                ))
-            } catch is CancellationError {
-                throw CancellationError()
-            } catch {
-                return .failure(VPNDetectionError.wrapping(error))
-            }
+            return nil
         }
     }
 }

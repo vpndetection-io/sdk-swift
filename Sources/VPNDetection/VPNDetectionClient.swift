@@ -656,9 +656,10 @@ extension VPNDetectionClient {
         /// That is a different path to the server: production answers it with a
         /// `301` the default transport refuses to follow, so every call would fail.
         ///
-        /// A password in it holding `/`, `?` or `#` has to be percent-encoded, and so
-        /// does an `@` anywhere past the host, as `%40`. A call on a base URL with a
-        /// bare one there throws ``VPNDetectionErrorKind/badRequest`` and sends nothing.
+        /// A password in it holding `/`, `?` or `#` has to be percent-encoded, and the
+        /// `@` before the host stays as it is. An `@` that belongs to a path is written
+        /// `%40`: a call on a base URL with a bare one past its host throws
+        /// ``VPNDetectionErrorKind/badRequest`` and sends nothing.
         public var baseURL: URL
         /// Set to `nil` to disable caching.
         public var cache: CacheOptions?

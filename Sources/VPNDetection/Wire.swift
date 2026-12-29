@@ -59,8 +59,9 @@ struct NamedTransport: ClientTransport {
     }
 }
 
-let strayAtMessage = "the base URL has an @ past its host: write it as %40,"
-    + " and percent-encode a password holding /, ? or #"
+// The password comes first: with only the `@` before the host encoded, the host is still the user's name.
+let strayAtMessage = "the base URL has an @ past its host: percent-encode the /, ? or # in a password,"
+    + " and write only an @ that belongs to a path as %40"
 
 /// Whether a base URL holds an `@` past its host. A password with a raw `/`, `?` or `#` ends the host
 /// early, so `https://alice:123/456@host` names the host `alice`, and the API key would go there.

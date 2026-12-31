@@ -1,4 +1,6 @@
 import Foundation
+import HTTPTypes
+import OpenAPIRuntime
 import Testing
 
 @testable import VPNDetection
@@ -132,6 +134,28 @@ struct SharingTests {
         #expect(await stub.calls == ["batch", "batch"])
     }
 
+    // A free key's batch of two is refused, and each lookup it waited on is one it may ask.
+    @Test("a free plan's batch whose leading lookups were cancelled still gets each answer")
+    func cancelledLookupsAreAnsweredOnAFreePlan() async throws {
+        let ips = [Self.address, Self.other]
+        let stub = Self.delayed(ips)
+        let client = VPNDetectionClient(
+            options: .init(apiKey: "key", retries: 0, transport: FreePlan(base: stub)),
+        )
+
+        let leaders = ips.map { ip in Task { try await client.lookup(ip) } }
+        try await Task.sleep(for: .milliseconds(100))
+        let waiter = Task { try await client.lookupBatch(ips) }
+        try await Task.sleep(for: .milliseconds(50))
+        leaders.forEach { $0.cancel() }
+
+        let answers = try await waiter.value
+        #expect(answers.values.map(\.ip) == ips)
+        for ip in ips {
+            #expect(try answers[ip]?.get().ip == ip)
+        }
+    }
+
     @Test("a cancelled waiter returns at once and leaves the request to its leader")
     func aCancelledWaiterLeavesItsLeader() async throws {
         // The leader lands seconds after the cancel, so a waiter that held on to it is
@@ -159,5 +183,30 @@ struct SharingTests {
 
     static func client(_ stub: StubTransport, cache: CacheOptions? = CacheOptions()) -> VPNDetectionClient {
         VPNDetectionClient(options: .init(apiKey: "key", cache: cache, retries: 0, transport: stub))
+    }
+}
+
+/// Refuses a batch of two or more addresses, as the API refuses a free key's.
+private struct FreePlan: ClientTransport {
+    let base: StubTransport
+
+    func send(
+        _ request: HTTPRequest, body: HTTPBody?, baseURL: URL, operationID: String,
+    ) async throws -> (HTTPResponse, HTTPBody?) {
+        var body = body
+        if request.method == .post, let sent = body {
+            let data = try await Data(collecting: sent, upTo: 1 << 20)
+            let ips = (try JSONSerialization.jsonObject(with: data) as? [String: Any])?["ips"] as? [String]
+            if (ips?.count ?? 0) > 1 {
+                var fields = HTTPFields()
+                fields[.contentType] = "application/json"
+                return (
+                    HTTPResponse(status: .init(code: 402), headerFields: fields),
+                    HTTPBody(#"{"error":"a batch needs a paid plan"}"#),
+                )
+            }
+            body = HTTPBody([UInt8](data))
+        }
+        return try await base.send(request, body: body, baseURL: baseURL, operationID: operationID)
     }
 }

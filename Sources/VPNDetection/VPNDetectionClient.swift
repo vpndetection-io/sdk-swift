@@ -467,6 +467,15 @@ public struct VPNDetectionClient: Sendable {
             for ip in abandoned {
                 outcomes[ip] = again[ip]
             }
+            // A free plan refuses two or more together (402), but takes each of the single
+            // lookups this batch waited on: those are asked again one at a time.
+            if abandoned.count > 1 {
+                for ip in abandoned {
+                    if case .failure(let error) = again[ip], error.status == 402 {
+                        outcomes[ip] = try await lookupBatch([ip], userAgents: agents, options: options)[ip]
+                    }
+                }
+            }
         }
         var byAsked: [String: BatchResults.Outcome] = [:]
         byAsked.reserveCapacity(asked.count)

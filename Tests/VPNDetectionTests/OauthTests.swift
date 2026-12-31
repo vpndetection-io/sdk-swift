@@ -441,7 +441,7 @@ struct OauthTests {
 
     enum Operation: String, CaseIterable, Sendable {
         case metadata, deviceAuthorization, exchangeDeviceCode, exchangeRefreshToken, revoke, pollDeviceToken
-        case exchangeAuthorizationCode
+        case exchangeAuthorizationCode, register
     }
 
     // Against a body that stalls after its head, so the bound is shown to cover the
@@ -476,6 +476,8 @@ struct OauthTests {
                 _ = try await oauth.exchangeAuthorizationCode(
                     "a", clientID: "c", codeVerifier: "v", redirectURI: "http://r", timeout: timeout,
                 )
+            case .register:
+                _ = try await oauth.register(redirectURIs: ["http://r"], timeout: timeout)
             }
         }
         let elapsed = ContinuousClock.now - started
@@ -534,6 +536,8 @@ struct OauthTests {
                 _ = try await oauth.exchangeAuthorizationCode(
                     "a", clientID: "c", codeVerifier: "v", redirectURI: "http://r", timeout: .zero,
                 )
+            case .register:
+                _ = try await oauth.register(redirectURIs: ["http://r"], timeout: .zero)
             }
         }
 

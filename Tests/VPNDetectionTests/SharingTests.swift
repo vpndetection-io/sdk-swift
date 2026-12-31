@@ -132,6 +132,47 @@ struct SharingTests {
         #expect(await stub.calls == ["batch", "batch"])
     }
 
+    // The second batch's addresses waited for the slower call to land before they were asked.
+    @Test("a cancelled batch's addresses are asked again without waiting for another call")
+    func aCancelledBatchIsAskedAgainAtOnce() async throws {
+        // The slower call lands 2 s in, far past the point where the address must have been asked again.
+        let stub = StubTransport(StubTransport.answers(for: [Self.address, Self.other]), delay: .seconds(2))
+        let client = Self.client(stub)
+
+        let slow = Task { try await client.lookup(Self.other) }
+        try await Task.sleep(for: .milliseconds(50))
+        let leader = Task { try await client.lookupBatch([Self.address]) }
+        try await Task.sleep(for: .milliseconds(50))
+        let waiter = Task { try await client.lookupBatch([Self.other, Self.address]) }
+        try await Task.sleep(for: .milliseconds(50))
+        leader.cancel()
+        try await Task.sleep(for: .milliseconds(500))
+        #expect(await stub.calls == [Self.other, "batch", "batch"])
+
+        let answers = try await waiter.value
+        #expect(answers.values.map(\.ip) == [Self.other, Self.address])
+        _ = try await slow.value
+    }
+
+    // A free key's batch of two is refused, and each lookup it waited on is one it may ask.
+    @Test("a batch whose leading lookups were cancelled asks each address on its own")
+    func cancelledLookupsAreAskedAgainApart() async throws {
+        let ips = [Self.address, Self.other]
+        let stub = Self.delayed(ips)
+        let client = Self.client(stub)
+
+        let leaders = ips.map { ip in Task { try await client.lookup(ip) } }
+        try await Task.sleep(for: .milliseconds(100))
+        let waiter = Task { try await client.lookupBatch(ips) }
+        try await Task.sleep(for: .milliseconds(50))
+        leaders.forEach { $0.cancel() }
+
+        let answers = try await waiter.value
+        #expect(answers.values.map(\.ip) == ips)
+        #expect(await stub.calls.dropFirst(2) == ["batch", "batch"])
+        #expect(await stub.batchIps.sorted() == ips)
+    }
+
     @Test("a cancelled waiter returns at once and leaves the request to its leader")
     func aCancelledWaiterLeavesItsLeader() async throws {
         // The leader lands seconds after the cancel, so a waiter that held on to it is

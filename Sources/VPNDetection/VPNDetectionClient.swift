@@ -179,7 +179,7 @@ public struct VPNDetectionClient: Sendable {
                 }
                 await cache.land(key, flight, .served(result))
                 return try raising(result)
-            case .wait(let ticket):
+            case .wait(let ticket, _):
                 switch await cache.collect(ticket) {
                 case .served(let result):
                     return try raising(result)
@@ -398,7 +398,7 @@ public struct VPNDetectionClient: Sendable {
         // waits for this batch's answer.
         var pending: [String] = []
         var led: [String: UUID] = [:]
-        var waiting: [(String, UUID)] = []
+        var waiting: [UUID: [(String, UUID)]] = [:]
         if let cache {
             let claims = await cache.board(served.map { ResultCache.key($0, agents[$0]) })
             for ip in served {
@@ -408,8 +408,8 @@ public struct VPNDetectionClient: Sendable {
                 case .lead(let flight):
                     led[ip] = flight
                     pending.append(ip)
-                case .wait(let ticket):
-                    waiting.append((ip, ticket))
+                case .wait(let ticket, let leader):
+                    waiting[leader, default: []].append((ip, ticket))
                 case nil:
                     pending.append(ip)
                 }
@@ -453,20 +453,8 @@ public struct VPNDetectionClient: Sendable {
         // was primed, where nothing ran and the result would otherwise be keys
         // with no outcome behind them.
         try Task.checkCancellation()
-        var abandoned: [String] = []
-        for (ip, ticket) in waiting {
-            if let outcome = try await collect(ticket) {
-                outcomes[ip] = outcome
-            } else {
-                abandoned.append(ip)
-            }
-        }
-        // Their leader was cancelled: asked again here, together, as any batch's addresses are.
-        if !abandoned.isEmpty {
-            let again = try await lookupBatch(abandoned, userAgents: agents, options: options)
-            for ip in abandoned {
-                outcomes[ip] = again[ip]
-            }
+        for (ip, outcome) in try await answers(waitedFor: Array(waiting.values), agents, options, limit) {
+            outcomes[ip] = outcome
         }
         var byAsked: [String: BatchResults.Outcome] = [:]
         byAsked.reserveCapacity(asked.count)
@@ -474,6 +462,55 @@ public struct VPNDetectionClient: Sendable {
             byAsked[ip] = outcomes[carriedAddress(ip)].map(raising)
         }
         return BatchResults(keys: asked, outcomes: byAsked)
+    }
+
+    /// The answers to the addresses other calls had in flight, grouped by the call. A
+    /// cancelled call's are asked again as soon as it is gone, whatever else is still
+    /// awaited: together, as that call asked them, so one that was a single lookup stays
+    /// a request of one address, which every plan takes.
+    private func answers(
+        waitedFor calls: [[(String, UUID)]], _ agents: [String: String], _ options: BatchOptions, _ limit: Int,
+    ) async throws -> [(String, BatchResults.Outcome)] {
+        typealias Landed = (answers: [(String, BatchResults.Outcome)], abandoned: [String], asked: Bool)
+        return try await withThrowingTaskGroup(of: Landed.self) { group in
+            for call in calls {
+                group.addTask {
+                    var answers: [(String, BatchResults.Outcome)] = []
+                    var abandoned: [String] = []
+                    for (ip, ticket) in call {
+                        if let outcome = try await collect(ticket) {
+                            answers.append((ip, outcome))
+                        } else {
+                            abandoned.append(ip)
+                        }
+                    }
+                    return (answers, abandoned, false)
+                }
+            }
+            var answers: [(String, BatchResults.Outcome)] = []
+            // Cancelled calls' addresses still to be asked, with at most `limit` asked at once.
+            var queued: [[String]] = []
+            var asking = 0
+            var next = 0
+            while let landed = try await group.next() {
+                answers += landed.answers
+                if landed.asked {
+                    asking -= 1
+                } else if !landed.abandoned.isEmpty {
+                    queued.append(landed.abandoned)
+                }
+                while asking < limit, next < queued.count {
+                    let ips = queued[next]
+                    next += 1
+                    asking += 1
+                    group.addTask {
+                        let again = try await lookupBatch(ips, userAgents: agents, options: options)
+                        return (ips.compactMap { ip in again[ip].map { (ip, $0) } }, [], true)
+                    }
+                }
+            }
+            return answers
+        }
     }
 
     /// One chunk, sent, with each answer landed for whoever waits on its address.

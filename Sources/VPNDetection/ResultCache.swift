@@ -107,8 +107,8 @@ actor ResultCache {
 
     /// The answer to `ip` if it is fresh, or else whether this caller sends the
     /// request (``Claim/lead(_:)``, landed with ``land(_:_:_:)``) or waits for the
-    /// one already in flight (``Claim/wait(_:)``, collected with ``collect(_:)``).
-    func claim(_ ip: String) -> Claim {
+    /// one already in flight (``Claim/wait(_:leader:)``, collected with ``collect(_:)``).
+    func claim(_ ip: String, leader: UUID = UUID()) -> Claim {
         if let hit = get(ip) {
             return .hit(hit)
         }
@@ -117,19 +117,20 @@ actor ResultCache {
             tickets[ticket] = Ticket()
             flight.tickets.append(ticket)
             flights[ip] = flight
-            return .wait(ticket)
+            return .wait(ticket, leader: flight.leader)
         }
-        let flight = Flight()
+        let flight = Flight(leader: leader)
         flights[ip] = flight
         return .lead(flight.id)
     }
 
-    /// ``claim(_:)`` for every address at once, so a batch boards the addresses it
+    /// ``claim(_:leader:)`` for every address at once, so a batch boards the addresses it
     /// sends before a lookup arriving meanwhile can start a request of its own.
     func board(_ ips: [String]) -> [String: Claim] {
         var claims: [String: Claim] = [:]
+        let leader = UUID()
         for ip in ips {
-            claims[ip] = claim(ip)
+            claims[ip] = claim(ip, leader: leader)
         }
         return claims
     }
@@ -159,7 +160,7 @@ actor ResultCache {
         }
     }
 
-    /// How the flight a ``Claim/wait(_:)`` named ended, or ``Landing/cancelled``
+    /// How the flight a ``Claim/wait(_:leader:)`` named ended, or ``Landing/cancelled``
     /// once the calling task is cancelled, which leaves the flight to its leader.
     func collect(_ id: UUID) async -> Landing {
         if let landing = tickets[id]?.landing {
@@ -224,7 +225,8 @@ actor ResultCache {
     enum Claim: Sendable {
         case hit(LookupResult)
         case lead(UUID)
-        case wait(UUID)
+        /// `leader` is the call that sends the request: a batch's flights share one.
+        case wait(UUID, leader: UUID)
     }
 
     /// How a flight ended. A failure reaches every waiter and is cached for none;
@@ -238,6 +240,7 @@ actor ResultCache {
 
     private struct Flight {
         let id = UUID()
+        let leader: UUID
         var tickets: [UUID] = []
     }
 

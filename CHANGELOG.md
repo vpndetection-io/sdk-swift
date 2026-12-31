@@ -2,6 +2,14 @@
 
 What each release changed for you, newest first. Each line is a commit's summary, linked to its full description and diff. Releases before 4.3.2 are described by their release commits.
 
+## 6.5.2 - 2026-12-31
+
+### Fixes
+
+- Fail at once, with the cause, when the API can't be reached ([`b3a2120`](https://github.com/vpndetection-io/sdk-swift/commit/b3a21202235e6f4d550974e53791974bce7a16d0))
+- Open at most 64 HTTP/1.1 connections a host ([`335a860`](https://github.com/vpndetection-io/sdk-swift/commit/335a860d7401f417bffd131a461c2dd06a6d9009))
+- A free plan's batch gets each answer when the lookups it waited on are canceled ([`1c7f3d3`](https://github.com/vpndetection-io/sdk-swift/commit/1c7f3d3513b742dcb0cefefb682dbb4da1b5ec8a))
+
 ## 6.5.1 - 2026-12-29
 
 ### Fixes
